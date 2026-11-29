@@ -18,6 +18,9 @@
     <EmbeddedResource Include="CustomersOrdersInNamespace.xml" />
   </ItemGroup>
   <ItemGroup>
+    <None Update="Fixtures\*.xlsx" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\RevolutionaryStuff.Core\RevolutionaryStuff.Core.csproj" />
   </ItemGroup>
   <ItemGroup>

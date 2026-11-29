@@ -2,6 +2,14 @@
 
 Foundation utilities and helpers used across all RevolutionaryStuff libraries, including collection helpers, DI extensions, configuration, reflection, and general-purpose abstractions.
 
+## Spreadsheet import and export
+
+`UseRevolutionaryStuffCore()` registers the same Excel serializer as `ISpreadsheetSerializer` and `IExcelSpreadsheetSerializer` in `RevolutionaryStuff.Core.ETL`. Its async methods read `.xlsx` worksheets into a `DataTable` or `DataSet` and write new workbooks without the Open XML SDK.
+
+By default, the first row supplies column names and automatically created columns are strings. To convert values to specific types, supply a row-empty table with typed columns, or a factory that creates one for each worksheet. The importer reads cached formula values, not calculated results, and does not infer dates or retain formatting from styles. The writer emits `DateTime` values as ISO text and does not support templates; the existing `ToSpreadSheet` helpers are unchanged.
+
+Input and output streams remain open. If an operation fails or is canceled, it may leave partially populated tables or partial output.
+
 ## What is Revolutionary Stuff
 [Revolutionary Stuff](https://revolutionarystuff.com/) is a company [I](https://www.jasonthomas.com/) created a while back to work on creative ideas.
 

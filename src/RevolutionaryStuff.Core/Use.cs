@@ -2,6 +2,7 @@
 using RevolutionaryStuff.Core.ApplicationParts;
 using RevolutionaryStuff.Core.ApplicationParts.TextTemplates;
 using RevolutionaryStuff.Core.Caching;
+using RevolutionaryStuff.Core.ETL;
 using RevolutionaryStuff.Core.Services.CodeStringGenerator;
 using RevolutionaryStuff.Core.Services.Correlation;
 using RevolutionaryStuff.Core.Services.DependencyInjection;
@@ -56,6 +57,10 @@ public static class Use
                 sources.AddScoped<IHttpMessageSender, HttpClientHttpMessageSender>();
 
                 sources.AddSingleton(IJsonSerializer.Default);
+
+                sources.AddSingleton<ExcelSpreadsheetSerializer>();
+                sources.AddSingleton<IExcelSpreadsheetSerializer>(provider => provider.GetRequiredService<ExcelSpreadsheetSerializer>());
+                sources.AddSingleton<ISpreadsheetSerializer>(provider => provider.GetRequiredService<ExcelSpreadsheetSerializer>());
 
                 sources.ConfigureOptions<BuilderConfig>(settings?.BuilderConfigConfigSectionName ?? BuilderConfig.ConfigSectionName);
 
