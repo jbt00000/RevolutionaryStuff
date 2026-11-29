@@ -21,7 +21,7 @@ public sealed class ScheduledRunnerHost<TRunner>(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        for (var runNumber = 0; !stoppingToken.IsCancellationRequested; runNumber++)
+        for (long runNumber = 0; !stoppingToken.IsCancellationRequested; runNumber++)
         {
             var schedule = CrontabSchedule.Parse(
                 Config.Schedule,
@@ -29,6 +29,11 @@ public sealed class ScheduledRunnerHost<TRunner>(
             var now = DateTime.UtcNow;
             var next = schedule.GetNextOccurrence(now);
             var delay = next - now;
+
+            if (runNumber == 0 && Config.RunOnStartup)
+            {
+                delay = TimeSpan.Zero;
+            }
 
             logger.LogInformation(
                 "Scheduled runner {RunnerType} will perform run {RunNumber} at {NextRun} after {Delay}",

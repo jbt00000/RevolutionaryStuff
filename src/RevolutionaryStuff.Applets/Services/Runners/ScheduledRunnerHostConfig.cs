@@ -8,4 +8,6 @@ public sealed class ScheduledRunnerHostConfig
 
     [Required]
     public string Schedule { get; set; }
+
+    public bool RunOnStartup { get; set; } = false;
 }

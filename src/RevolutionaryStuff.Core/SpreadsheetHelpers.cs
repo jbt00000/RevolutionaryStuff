@@ -4,15 +4,15 @@ using System.IO.Compression;
 using System.Xml;
 using RevolutionaryStuff.Core.Collections;
 using RevolutionaryStuff.Core.ETL;
-using XmlNames = RevolutionaryStuff.Core.ETL.SpreadsheetOpenXml;
+using ExcelXmlNames = RevolutionaryStuff.Core.ETL.SpreadsheetOpenXml;
 
 namespace RevolutionaryStuff.Core;
 
 public static class SpreadsheetHelpers
 {
     private static readonly IExcelSpreadsheetSerializer ExcelSerializer = new ExcelSpreadsheetSerializer();
-    private static readonly string WorksheetRelationshipType = XmlNames.RelationshipTypes.TransitionalUri(XmlNames.RelationshipTypes.Worksheet);
-    private static readonly string SharedStringTableRelationshipType = XmlNames.RelationshipTypes.TransitionalUri(XmlNames.RelationshipTypes.SharedStringTable);
+    private static readonly string WorksheetRelationshipType = ExcelXmlNames.RelationshipTypes.TransitionalUri(ExcelXmlNames.RelationshipTypes.Worksheet);
+    private static readonly string SharedStringTableRelationshipType = ExcelXmlNames.RelationshipTypes.TransitionalUri(ExcelXmlNames.RelationshipTypes.SharedStringTable);
 
     extension(DataSet source)
     {
@@ -65,25 +65,25 @@ public static class SpreadsheetHelpers
             templateSpreadsheetStream.CopyTo(tfn);
             var workDir = Path.Combine(dir, "t");
             ZipFile.ExtractToDirectory(tfn, workDir);
-            var sharedStringsPath = Path.Combine(workDir, XmlNames.Parts.InWorkbookDirectory(XmlNames.Parts.SharedStringTableFileName));
+            var sharedStringsPath = Path.Combine(workDir, ExcelXmlNames.Parts.InWorkbookDirectory(ExcelXmlNames.Parts.SharedStringTableFileName));
             var indexBySharedString = LoadSharedStrings(sharedStringsPath);
 
             var itemsByType = new MultipleValueDictionary<string, Item>
             {
-                { SharedStringTableRelationshipType, new Item(XmlNames.Parts.SharedStringTableFileName) }
+                { SharedStringTableRelationshipType, new Item(ExcelXmlNames.Parts.SharedStringTableFileName) }
             };
             foreach (DataTable dt in source.Tables)
             {
                 var fn = RegexHelpers.Common.NonWordChars().Replace(dt.TableName, " ").ToUpperCamelCase();
-                var target = $"{XmlNames.Parts.WorksheetsDirectoryName}/{fn}.xml";
-                var sheetPath = Path.Combine(workDir, XmlNames.Parts.InWorkbookDirectory(target));
+                var target = $"{ExcelXmlNames.Parts.WorksheetsDirectoryName}/{fn}.xml";
+                var sheetPath = Path.Combine(workDir, ExcelXmlNames.Parts.InWorkbookDirectory(target));
                 SaveSheet(sheetPath, indexBySharedString, dt);
                 itemsByType.Add(WorksheetRelationshipType, new Item(target) { Name = dt.TableName });
         }
 
             SaveSharedStrings(sharedStringsPath, indexBySharedString);
-            SaveRels(Path.Combine(workDir, XmlNames.Parts.RelationshipsFor(XmlNames.Parts.Workbook)), itemsByType);
-            SaveWorkbook(Path.Combine(workDir, XmlNames.Parts.Workbook), itemsByType);
+            SaveRels(Path.Combine(workDir, ExcelXmlNames.Parts.RelationshipsFor(ExcelXmlNames.Parts.Workbook)), itemsByType);
+            SaveWorkbook(Path.Combine(workDir, ExcelXmlNames.Parts.Workbook), itemsByType);
             Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
             FileSystemHelpers.FileTryDelete(outputPath);
             ZipFile.CreateFromDirectory(workDir, outputPath);
@@ -99,14 +99,14 @@ public static class SpreadsheetHelpers
         var doc = new XmlDocument();
         doc.Load(relsPath);
         var mgr = new XmlNamespaceManager(doc.NameTable);
-        mgr.AddNamespace("z", XmlNames.Namespaces.Spreadsheet);
-        var sheetsNode = (XmlElement)doc.DocumentElement.SelectSingleNode($"//z:{XmlNames.WorkbookElements.Sheets}", mgr);
+        mgr.AddNamespace("z", ExcelXmlNames.Namespaces.Spreadsheet);
+        var sheetsNode = (XmlElement)doc.DocumentElement.SelectSingleNode($"//z:{ExcelXmlNames.WorkbookElements.Sheets}", mgr);
         foreach (var item in itemsByType[WorksheetRelationshipType].Where(z => z.IsNew))
         {
-            var el = doc.CreateElement(XmlNames.WorkbookElements.Sheet, XmlNames.Namespaces.Spreadsheet);
-            el.Attributes.Append(doc.CreateAttributeWithValue(XmlNames.SheetAttributes.Name, null, item.Name));
-            el.Attributes.Append(doc.CreateAttributeWithValue(XmlNames.SheetAttributes.SheetId, null, (sheetsNode.ChildNodes.Count + 1).ToString()));
-            el.Attributes.Append(doc.CreateAttributeWithValue(XmlNames.SheetAttributes.RelationshipId, XmlNames.Namespaces.OfficeDocumentRelationships, item.Id, "r"));
+            var el = doc.CreateElement(ExcelXmlNames.WorkbookElements.Sheet, ExcelXmlNames.Namespaces.Spreadsheet);
+            el.Attributes.Append(doc.CreateAttributeWithValue(ExcelXmlNames.SheetAttributes.Name, null, item.Name));
+            el.Attributes.Append(doc.CreateAttributeWithValue(ExcelXmlNames.SheetAttributes.SheetId, null, (sheetsNode.ChildNodes.Count + 1).ToString()));
+            el.Attributes.Append(doc.CreateAttributeWithValue(ExcelXmlNames.SheetAttributes.RelationshipId, ExcelXmlNames.Namespaces.OfficeDocumentRelationships, item.Id, "r"));
             sheetsNode.AppendChild(el);
         }
         doc.Save(relsPath);
@@ -119,10 +119,10 @@ public static class SpreadsheetHelpers
         var relsNode = doc.DocumentElement;
         foreach (var relNode in relsNode.ChildNodes.OfType<XmlElement>())
         {
-            if (relNode.NamespaceURI != XmlNames.Namespaces.PackageRelationships || relNode.LocalName != XmlNames.PackageRelationshipElements.Relationship) continue;
-            var id = relNode.GetAttribute(XmlNames.PackageRelationshipAttributes.Id);
-            var type = relNode.GetAttribute(XmlNames.PackageRelationshipAttributes.Type);
-            var target = relNode.GetAttribute(XmlNames.PackageRelationshipAttributes.Target);
+            if (relNode.NamespaceURI != ExcelXmlNames.Namespaces.PackageRelationships || relNode.LocalName != ExcelXmlNames.PackageRelationshipElements.Relationship) continue;
+            var id = relNode.GetAttribute(ExcelXmlNames.PackageRelationshipAttributes.Id);
+            var type = relNode.GetAttribute(ExcelXmlNames.PackageRelationshipAttributes.Type);
+            var target = relNode.GetAttribute(ExcelXmlNames.PackageRelationshipAttributes.Target);
             foreach (var item in itemsByType[type])
             {
                 if (0 == string.Compare(item.Target, target, true))
@@ -137,10 +137,10 @@ public static class SpreadsheetHelpers
             var item = kvp.Value;
             item.Id = Item.CreateId();
             item.IsNew = true;
-            var el = doc.CreateElement(XmlNames.PackageRelationshipElements.Relationship, XmlNames.Namespaces.PackageRelationships);
-            el.Attributes.Append(doc.CreateAttributeWithValue(XmlNames.PackageRelationshipAttributes.Id, null, item.Id));
-            el.Attributes.Append(doc.CreateAttributeWithValue(XmlNames.PackageRelationshipAttributes.Type, null, kvp.Key));
-            el.Attributes.Append(doc.CreateAttributeWithValue(XmlNames.PackageRelationshipAttributes.Target, null, item.Target));
+            var el = doc.CreateElement(ExcelXmlNames.PackageRelationshipElements.Relationship, ExcelXmlNames.Namespaces.PackageRelationships);
+            el.Attributes.Append(doc.CreateAttributeWithValue(ExcelXmlNames.PackageRelationshipAttributes.Id, null, item.Id));
+            el.Attributes.Append(doc.CreateAttributeWithValue(ExcelXmlNames.PackageRelationshipAttributes.Type, null, kvp.Key));
+            el.Attributes.Append(doc.CreateAttributeWithValue(ExcelXmlNames.PackageRelationshipAttributes.Target, null, item.Target));
             relsNode.AppendChild(el);
         }
         doc.Save(relsPath);
@@ -168,21 +168,21 @@ public static class SpreadsheetHelpers
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         using var writer = XmlWriter.Create(path);
         writer.WriteStartDocument(true);
-        writer.WriteStartElement(XmlNames.WorksheetElements.Worksheet, XmlNames.Namespaces.Spreadsheet);
+        writer.WriteStartElement(ExcelXmlNames.WorksheetElements.Worksheet, ExcelXmlNames.Namespaces.Spreadsheet);
         {
-            writer.WriteStartElement(XmlNames.WorksheetElements.SheetViews, XmlNames.Namespaces.Spreadsheet);
+            writer.WriteStartElement(ExcelXmlNames.WorksheetElements.SheetViews, ExcelXmlNames.Namespaces.Spreadsheet);
             {
-                writer.WriteStartElement(XmlNames.WorksheetElements.SheetView, XmlNames.Namespaces.Spreadsheet);
+                writer.WriteStartElement(ExcelXmlNames.WorksheetElements.SheetView, ExcelXmlNames.Namespaces.Spreadsheet);
                 writer.WriteAttributeString("tabSelected", "1");
                 writer.WriteAttributeString("workbookViewId", "0");
                 {
-                    writer.WriteElement(XmlNames.WorksheetElements.Pane, XmlNames.Namespaces.Spreadsheet, null, new { ySplit = 1, topLeftCell = "A2", activePane = "bottomLeft", state = "frozen" });
-                    writer.WriteElement(XmlNames.WorksheetElements.Selection, XmlNames.Namespaces.Spreadsheet, null, new { pane = "bottomLeft" });
+                    writer.WriteElement(ExcelXmlNames.WorksheetElements.Pane, ExcelXmlNames.Namespaces.Spreadsheet, null, new { ySplit = 1, topLeftCell = "A2", activePane = "bottomLeft", state = "frozen" });
+                    writer.WriteElement(ExcelXmlNames.WorksheetElements.Selection, ExcelXmlNames.Namespaces.Spreadsheet, null, new { pane = "bottomLeft" });
                 }
                 writer.WriteEndElement(); //SheetView
             }
             writer.WriteEndElement(); //SheetViews
-            writer.WriteStartElement(XmlNames.WorksheetElements.SheetData, XmlNames.Namespaces.Spreadsheet);
+            writer.WriteStartElement(ExcelXmlNames.WorksheetElements.SheetData, ExcelXmlNames.Namespaces.Spreadsheet);
             {
                 WriteTableHeaders(writer, dt.Columns, indexBySharedString);
                 var rowNum = 1;
@@ -192,7 +192,7 @@ public static class SpreadsheetHelpers
                 }
             }
             writer.WriteEndElement(); //sheetdata
-            writer.WriteElement(XmlNames.WorksheetElements.AutoFilter, XmlNames.Namespaces.Spreadsheet, null, new { @ref = CreateCellReference(0, 0, dt.Columns.Count - 1, dt.Rows.Count) });
+            writer.WriteElement(ExcelXmlNames.WorksheetElements.AutoFilter, ExcelXmlNames.Namespaces.Spreadsheet, null, new { @ref = CreateCellReference(0, 0, dt.Columns.Count - 1, dt.Rows.Count) });
         }
         writer.WriteEndElement(); //worksheet
         writer.WriteEndDocument();
@@ -200,8 +200,8 @@ public static class SpreadsheetHelpers
 
     private static void WriteRow(XmlWriter writer, DataRow row, IDictionary<string, int> indexBySharedString, int absRowNum)
     {
-        writer.WriteStartElement(XmlNames.WorksheetElements.Row, XmlNames.Namespaces.Spreadsheet);
-        writer.WriteAttributeString(XmlNames.RowAttributes.Index, (1 + absRowNum).ToString());
+        writer.WriteStartElement(ExcelXmlNames.WorksheetElements.Row, ExcelXmlNames.Namespaces.Spreadsheet);
+        writer.WriteAttributeString(ExcelXmlNames.RowAttributes.Index, (1 + absRowNum).ToString());
         var colNum = 0;
         foreach (var val in row.ItemArray)
         {
@@ -212,8 +212,8 @@ public static class SpreadsheetHelpers
 
     private static void WriteTableHeaders(XmlWriter writer, DataColumnCollection cols, IDictionary<string, int> indexBySharedString)
     {
-        writer.WriteStartElement(XmlNames.WorksheetElements.Row, XmlNames.Namespaces.Spreadsheet);
-        writer.WriteAttributeString(XmlNames.RowAttributes.Index, "1");
+        writer.WriteStartElement(ExcelXmlNames.WorksheetElements.Row, ExcelXmlNames.Namespaces.Spreadsheet);
+        writer.WriteAttributeString(ExcelXmlNames.RowAttributes.Index, "1");
         foreach (DataColumn col in cols)
         {
             WriteCell(writer, col.Ordinal, 0, col.ColumnName, indexBySharedString, 14);
@@ -231,33 +231,33 @@ public static class SpreadsheetHelpers
         if (t.IsNumber())
         {
             cellValue = val.ToString();
-            cellType = XmlNames.CellTypes.Number;
+            cellType = ExcelXmlNames.CellTypes.Number;
         }
         else if (t == typeof(bool))
         {
             cellValue = (bool)val ? "1" : "0";
-            cellType = XmlNames.CellTypes.Boolean;
+            cellType = ExcelXmlNames.CellTypes.Boolean;
         }
         else if (t == typeof(DateTime))
         {
             cellValue = ((DateTime)val).Date.ToShortDateString();
-            cellType = XmlNames.CellTypes.String;
+            cellType = ExcelXmlNames.CellTypes.String;
         }
         else
         {
             cellValue = FindOrCreateSharedString(indexBySharedString, Stuff.ObjectToString(val)).ToString();
-            cellType = XmlNames.CellTypes.SharedString;
+            cellType = ExcelXmlNames.CellTypes.SharedString;
         }
 
 
-        writer.WriteStartElement(XmlNames.WorksheetElements.Cell, XmlNames.Namespaces.Spreadsheet);
-        writer.WriteAttributeString(XmlNames.CellAttributes.Reference, CreateCellReference(colNum, rowNum));
+        writer.WriteStartElement(ExcelXmlNames.WorksheetElements.Cell, ExcelXmlNames.Namespaces.Spreadsheet);
+        writer.WriteAttributeString(ExcelXmlNames.CellAttributes.Reference, CreateCellReference(colNum, rowNum));
         if (style != null)
         {
-            writer.WriteAttributeString(XmlNames.CellAttributes.StyleIndex, style.ToString());
+            writer.WriteAttributeString(ExcelXmlNames.CellAttributes.StyleIndex, style.ToString());
         }
-        writer.WriteAttributeString(XmlNames.CellAttributes.Type, cellType);
-        writer.WriteElement(XmlNames.WorksheetElements.CellValue, XmlNames.Namespaces.Spreadsheet, cellValue);
+        writer.WriteAttributeString(ExcelXmlNames.CellAttributes.Type, cellType);
+        writer.WriteElement(ExcelXmlNames.WorksheetElements.CellValue, ExcelXmlNames.Namespaces.Spreadsheet, cellValue);
         writer.WriteEndElement(); //cell
     }
 
@@ -310,7 +310,7 @@ public static class SpreadsheetHelpers
             var reader = XmlReader.Create(st, new XmlReaderSettings { CloseInput = false });
             while (reader.Read())
             {
-                if (reader.NodeType == XmlNodeType.Element && reader.LocalName == XmlNames.TextElements.Text && reader.NamespaceURI == XmlNames.Namespaces.Spreadsheet)
+                if (reader.NodeType == XmlNodeType.Element && reader.LocalName == ExcelXmlNames.TextElements.Text && reader.NamespaceURI == ExcelXmlNames.Namespaces.Spreadsheet)
                 {
                     for (; reader.Read();)
                     {
@@ -340,15 +340,15 @@ public static class SpreadsheetHelpers
 
         using var writer = XmlWriter.Create(st);
         writer.WriteStartDocument(true);
-        writer.WriteStartElement(XmlNames.TextElements.SharedStringTable, XmlNames.Namespaces.Spreadsheet);
+        writer.WriteStartElement(ExcelXmlNames.TextElements.SharedStringTable, ExcelXmlNames.Namespaces.Spreadsheet);
         writer.WriteAttributeString("count", sharedStrings.Count.ToString());
         writer.WriteAttributeString("uniqueCount", sharedStrings.Count.ToString());
         var lastNum = -1;
         foreach (var kvp in sharedStrings.ToList().OrderBy(z => z.Value))
         {
             if (++lastNum != kvp.Value) throw new Exception("Shared strings not in order or zero based");
-            writer.WriteStartElement(XmlNames.TextElements.SharedStringItem, XmlNames.Namespaces.Spreadsheet);
-            writer.WriteStartElement(XmlNames.TextElements.Text, XmlNames.Namespaces.Spreadsheet);
+            writer.WriteStartElement(ExcelXmlNames.TextElements.SharedStringItem, ExcelXmlNames.Namespaces.Spreadsheet);
+            writer.WriteStartElement(ExcelXmlNames.TextElements.Text, ExcelXmlNames.Namespaces.Spreadsheet);
             writer.WriteString(kvp.Key);
             writer.WriteEndElement();//t                    
             writer.WriteEndElement();//si                    
