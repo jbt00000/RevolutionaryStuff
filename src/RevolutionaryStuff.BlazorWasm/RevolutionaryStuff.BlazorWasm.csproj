@@ -26,9 +26,9 @@
         <PackageIcon>package\icon.png</PackageIcon>
         <PackageLicenseFile>package\license.txt</PackageLicenseFile>
         <Copyright>Copyright © 2023</Copyright>
-        <FileVersion>4.210.110</FileVersion>
-        <AssemblyVersion>4.210.110</AssemblyVersion>
-        <Version>4.210.110</Version>
+        <FileVersion>4.211.110</FileVersion>
+        <AssemblyVersion>4.211.110</AssemblyVersion>
+        <Version>4.211.110</Version>
     </PropertyGroup>
 
     <ItemGroup>

@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
+using XmlNames = RevolutionaryStuff.Core.ETL.SpreadsheetOpenXml;
 
 namespace RevolutionaryStuff.Core.ETL;
 
@@ -13,13 +14,10 @@ internal sealed partial class ExcelSpreadsheetSerializer : IExcelSpreadsheetSeri
 {
     private const int MaxColumns = 16_384;
     private const int MaxRows = 1_048_576;
-    private const string RelationshipBase = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-    private const string StrictRelationshipBase = "http://purl.oclc.org/ooxml/officeDocument/relationships";
-    private const string WorkbookPath = "xl/workbook.xml";
-    private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-    private static readonly XNamespace StrictMain = "http://purl.oclc.org/ooxml/spreadsheetml/main";
-    private static readonly XNamespace Relationships = "http://schemas.openxmlformats.org/package/2006/relationships";
-    private static readonly XNamespace ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
+    private static readonly XNamespace SpreadsheetNamespace = XmlNames.Namespaces.Spreadsheet;
+    private static readonly XNamespace StrictSpreadsheetNamespace = XmlNames.Namespaces.StrictSpreadsheet;
+    private static readonly XNamespace PackageRelationshipsNamespace = XmlNames.Namespaces.PackageRelationships;
+    private static readonly XNamespace ContentTypesNamespace = XmlNames.Namespaces.PackageContentTypes;
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
     private static readonly Uri PackageRoot = new("https://xlsx.invalid/");
 
@@ -114,45 +112,46 @@ internal sealed partial class ExcelSpreadsheetSerializer : IExcelSpreadsheetSeri
 
     private static async Task<Workbook> ReadWorkbookAsync(ZipArchive archive, CancellationToken cancellationToken)
     {
-        var rootRelationships = await ReadPartAsync(archive, "_rels/.rels", cancellationToken).ConfigureAwait(false);
-        var workbookRel = rootRelationships.Elements(Relationships + "Relationship").FirstOrDefault(rel => IsRelationship(rel, "officeDocument"))
+        var rootRelationships = await ReadPartAsync(archive, XmlNames.Parts.PackageRelationships, cancellationToken).ConfigureAwait(false);
+        var relationshipElement = PackageRelationshipsNamespace + XmlNames.PackageRelationshipElements.Relationship;
+        var workbookRel = rootRelationships.Elements(relationshipElement).FirstOrDefault(rel => IsRelationship(rel, XmlNames.RelationshipTypes.OfficeDocument))
             ?? throw new InvalidDataException("The package does not identify a workbook.");
         var workbookPath = ResolvePartPath("", workbookRel);
         var workbook = await ReadPartAsync(archive, workbookPath, cancellationToken).ConfigureAwait(false);
         var ns = workbook.Name.Namespace;
-        if ((ns != Main && ns != StrictMain) || workbook.Name.LocalName != "workbook")
+        if ((ns != SpreadsheetNamespace && ns != StrictSpreadsheetNamespace) || workbook.Name.LocalName != XmlNames.WorkbookElements.Workbook)
             throw new InvalidDataException("The package does not contain an Open XML workbook.");
 
-        var separator = workbookPath.LastIndexOf('/') + 1;
-        var relsPath = workbookPath[..separator] + "_rels/" + workbookPath[separator..] + ".rels";
+        var relsPath = XmlNames.Parts.RelationshipsFor(workbookPath);
         var rels = (await ReadPartAsync(archive, relsPath, cancellationToken).ConfigureAwait(false))
-            .Elements(Relationships + "Relationship").ToDictionary(rel => RequiredAttribute(rel, "Id"), StringComparer.Ordinal);
-        var relationshipNamespace = ns == StrictMain ? StrictRelationshipBase : RelationshipBase;
-        var sheetElements = workbook.Element(ns + "sheets") ?? throw new InvalidDataException("The workbook has no sheet list.");
+            .Elements(relationshipElement).ToDictionary(rel => RequiredAttribute(rel, XmlNames.PackageRelationshipAttributes.Id), StringComparer.Ordinal);
+        var relationshipNamespace = ns == StrictSpreadsheetNamespace
+            ? XmlNames.Namespaces.StrictOfficeDocumentRelationships : XmlNames.Namespaces.OfficeDocumentRelationships;
+        var sheetElements = workbook.Element(ns + XmlNames.WorkbookElements.Sheets) ?? throw new InvalidDataException("The workbook has no sheet list.");
         var sheets = new List<Sheet>();
-        foreach (var sheet in sheetElements.Elements(ns + "sheet"))
+        foreach (var sheet in sheetElements.Elements(ns + XmlNames.WorkbookElements.Sheet))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var id = RequiredAttribute(sheet, XName.Get("id", relationshipNamespace));
+            var id = RequiredAttribute(sheet, XName.Get(XmlNames.SheetAttributes.RelationshipId, relationshipNamespace));
             if (!rels.TryGetValue(id, out var rel))
                 throw new InvalidDataException($"Worksheet relationship '{id}' was not found.");
-            if (IsRelationship(rel, "worksheet"))
-                sheets.Add(new Sheet(RequiredAttribute(sheet, "name"), ResolvePartPath(workbookPath, rel)));
+            if (IsRelationship(rel, XmlNames.RelationshipTypes.Worksheet))
+                sheets.Add(new Sheet(RequiredAttribute(sheet, XmlNames.SheetAttributes.Name), ResolvePartPath(workbookPath, rel)));
         }
 
-        var sharedRel = rels.Values.FirstOrDefault(rel => IsRelationship(rel, "sharedStrings"));
+        var sharedRel = rels.Values.FirstOrDefault(rel => IsRelationship(rel, XmlNames.RelationshipTypes.SharedStringTable));
         var sharedStrings = new List<string>();
         if (sharedRel != null)
         {
             var shared = await ReadPartAsync(archive, ResolvePartPath(workbookPath, sharedRel), cancellationToken).ConfigureAwait(false);
-            foreach (var item in shared.Elements(ns + "si"))
+            foreach (var item in shared.Elements(ns + XmlNames.TextElements.SharedStringItem))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 sharedStrings.Add(ReadText(item, ns));
             }
         }
 
-        var date1904 = (string)workbook.Element(ns + "workbookPr")?.Attribute("date1904");
+        var date1904 = (string)workbook.Element(ns + XmlNames.WorkbookElements.WorkbookProperties)?.Attribute("date1904");
         return new Workbook(ns, sheets.ToArray(), sharedStrings.ToArray(), date1904 is "1" or "true");
     }
 
@@ -160,13 +159,13 @@ internal sealed partial class ExcelSpreadsheetSerializer : IExcelSpreadsheetSeri
         => (string)element.Attribute(name) ?? throw new InvalidDataException($"Missing '{name.LocalName}' on '{element.Name.LocalName}'.");
 
     private static bool IsRelationship(XElement relationship, string type)
-        => (string)relationship.Attribute("Type") is var value
-            && (value == $"{RelationshipBase}/{type}" || value == $"{StrictRelationshipBase}/{type}");
+        => (string)relationship.Attribute(XmlNames.PackageRelationshipAttributes.Type) is var value
+            && (value == XmlNames.RelationshipTypes.TransitionalUri(type) || value == XmlNames.RelationshipTypes.StrictUri(type));
 
     private static string ResolvePartPath(string sourcePath, XElement relationship)
     {
-        var target = RequiredAttribute(relationship, "Target");
-        if ((string)relationship.Attribute("TargetMode") is not (null or "Internal") || target.Contains('\\')
+        var target = RequiredAttribute(relationship, XmlNames.PackageRelationshipAttributes.Target);
+        if ((string)relationship.Attribute(XmlNames.PackageRelationshipAttributes.TargetMode) is not (null or "Internal") || target.Contains('\\')
             || target.StartsWith("//", StringComparison.Ordinal) || target.Contains(':')
             || !Uri.TryCreate(new Uri(PackageRoot, sourcePath), target, out var resolved)
             || !PackageRoot.IsBaseOf(resolved) || resolved.Query.Length > 0 || resolved.Fragment.Length > 0)
@@ -179,8 +178,8 @@ internal sealed partial class ExcelSpreadsheetSerializer : IExcelSpreadsheetSeri
     }
 
     private static string ReadText(XElement element, XNamespace ns)
-        => string.Concat(element.Elements().Select(child => child.Name == ns + "t" ? DecodeText(child.Value)
-            : child.Name == ns + "r" && child.Element(ns + "t") is { } run ? DecodeText(run.Value) : ""));
+        => string.Concat(element.Elements().Select(child => child.Name == ns + XmlNames.TextElements.Text ? DecodeText(child.Value)
+            : child.Name == ns + XmlNames.TextElements.Run && child.Element(ns + XmlNames.TextElements.Text) is { } run ? DecodeText(run.Value) : ""));
 
     [GeneratedRegex("_x([0-9a-fA-F]{4})_", RegexOptions.CultureInvariant)]
     private static partial Regex EscapedTextPattern();

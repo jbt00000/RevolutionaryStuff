@@ -1,8 +1,12 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Data;
-using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using RevolutionaryStuff.Core.ETL;
 
 namespace RevolutionaryStuff.Core.Tests;
 
@@ -10,18 +14,68 @@ namespace RevolutionaryStuff.Core.Tests;
 public class SpreadsheetHelperTests
 {
     [TestMethod]
-    public void ToSpreadsheetTest()
+    public async Task ToSpreadsheetOverloadsUseTheCanonicalWriterWithoutATemplate()
     {
-        var ds = new DataSet();
-        var dt = new DataTable("T1");
-        ds.Tables.Add(dt);
-        dt.Columns.Add("a");
-        dt.Columns.Add("b");
-        dt.Columns.Add("c");
-        dt.Rows.Add("a1", "a2", "a3");
-        var tfn = FileSystemHelpers.GetTempFileName(MimeType.Application.SpreadSheet.MicrosoftExcelOpenXml.PrimaryFileExtension);
-        Trace.WriteLine($"create {tfn}");
-        ds.ToSpreadSheet(tfn);
+        using var data = CreateDataSet();
+        using var expected = new MemoryStream();
+        IExcelSpreadsheetSerializer serializer = new ExcelSpreadsheetSerializer();
+        await serializer.WriteAsync(data, expected);
+
+        using var output = new MemoryStream();
+        data.ToSpreadSheet(output);
+        output.Position = 0;
+        expected.Position = 0;
+        using var expectedArchive = new ZipArchive(expected, ZipArchiveMode.Read);
+        using var streamArchive = new ZipArchive(output, ZipArchiveMode.Read);
+        AssertSameWorkbookParts(expectedArchive, streamArchive);
+
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            data.ToSpreadSheet(path);
+            using var fileArchive = ZipFile.OpenRead(path);
+            AssertSameWorkbookParts(expectedArchive, fileArchive);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    public void ToSpreadsheetPreservesTheExplicitTemplatePath()
+    {
+        using var data = CreateDataSet();
+        using var template = typeof(SpreadsheetHelpers).Assembly.GetEmbeddedResourceAsStream("Template.xlsx");
+        using var output = new MemoryStream();
+        data.ToSpreadSheet(output, template);
+        output.Position = 0;
+        using var archive = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.IsNotNull(archive.GetEntry("xl/styles.xml"));
+        using var sharedStrings = archive.GetEntry("xl/sharedStrings.xml").Open();
+        using var reader = new StreamReader(sharedStrings);
+        StringAssert.Contains(reader.ReadToEnd(), "test value");
+    }
+
+    private static DataSet CreateDataSet()
+    {
+        var data = new DataSet();
+        var table = data.Tables.Add("Example");
+        table.Columns.Add("Text");
+        table.Rows.Add("test value");
+        return data;
+    }
+
+    private static void AssertSameWorkbookParts(ZipArchive expected, ZipArchive actual)
+    {
+        CollectionAssert.AreEquivalent(expected.Entries.Select(entry => entry.FullName).ToArray(),
+            actual.Entries.Select(entry => entry.FullName).ToArray());
+        foreach (var entry in expected.Entries)
+        {
+            using var expectedPart = new StreamReader(entry.Open());
+            using var actualPart = new StreamReader(actual.GetEntry(entry.FullName).Open());
+            Assert.AreEqual(expectedPart.ReadToEnd(), actualPart.ReadToEnd(), entry.FullName);
+        }
     }
 
     [TestMethod]

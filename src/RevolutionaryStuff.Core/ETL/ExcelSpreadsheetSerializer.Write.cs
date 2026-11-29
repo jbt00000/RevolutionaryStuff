@@ -5,14 +5,12 @@ using System.Text;
 using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
+using XmlNames = RevolutionaryStuff.Core.ETL.SpreadsheetOpenXml;
 
 namespace RevolutionaryStuff.Core.ETL;
 
 internal sealed partial class ExcelSpreadsheetSerializer
 {
-    private const string WorkbookContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
-    private const string WorksheetContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
-
     private static async Task WriteWorkbookAsync(DataTable[] tables, Stream destination, SpreadsheetWriteSettings settings,
         CancellationToken cancellationToken)
     {
@@ -23,14 +21,14 @@ internal sealed partial class ExcelSpreadsheetSerializer
 
         var includeHeaders = settings?.IncludeColumnHeaders ?? true;
         var sheetNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var sheets = new XElement(Main + "sheets");
-        var workbookRels = new XElement(Relationships + "Relationships");
-        var contentTypes = new XElement(ContentTypes + "Types",
-            new XElement(ContentTypes + "Default", new XAttribute("Extension", "rels"),
+        var sheets = new XElement(SpreadsheetNamespace + XmlNames.WorkbookElements.Sheets);
+        var workbookRels = new XElement(PackageRelationshipsNamespace + XmlNames.PackageRelationshipElements.Relationships);
+        var contentTypes = new XElement(ContentTypesNamespace + "Types",
+            new XElement(ContentTypesNamespace + "Default", new XAttribute("Extension", "rels"),
                 new XAttribute("ContentType", "application/vnd.openxmlformats-package.relationships+xml")),
-            new XElement(ContentTypes + "Default", new XAttribute("Extension", "xml"),
+            new XElement(ContentTypesNamespace + "Default", new XAttribute("Extension", "xml"),
                 new XAttribute("ContentType", "application/xml")),
-            ContentTypeOverride(WorkbookPath, WorkbookContentType));
+            ContentTypeOverride(XmlNames.Parts.Workbook, XmlNames.Parts.WorkbookContentType));
 
         for (var i = 0; i < tables.Length; ++i)
         {
@@ -44,33 +42,40 @@ internal sealed partial class ExcelSpreadsheetSerializer
                 throw new ArgumentException($"Table '{name}' exceeds Excel's worksheet size limits.", nameof(tables));
 
             var id = $"rId{i + 1}";
-            sheets.Add(new XElement(Main + "sheet", new XAttribute("name", name), new XAttribute("sheetId", i + 1),
-                new XAttribute(XName.Get("id", RelationshipBase), id)));
-            workbookRels.Add(CreateRelationship(id, "worksheet", $"worksheets/sheet{i + 1}.xml"));
-            contentTypes.Add(ContentTypeOverride(SheetPath(i), WorksheetContentType));
+            sheets.Add(new XElement(SpreadsheetNamespace + XmlNames.WorkbookElements.Sheet,
+                new XAttribute(XmlNames.SheetAttributes.Name, name), new XAttribute(XmlNames.SheetAttributes.SheetId, i + 1),
+                new XAttribute(XName.Get(XmlNames.SheetAttributes.RelationshipId, XmlNames.Namespaces.OfficeDocumentRelationships), id)));
+            workbookRels.Add(CreateRelationship(id, XmlNames.RelationshipTypes.Worksheet, SheetTarget(i)));
+            contentTypes.Add(ContentTypeOverride(SheetPath(i), XmlNames.Parts.WorksheetContentType));
         }
 
         await using var archive = await OpenAsync(destination, ZipArchiveMode.Create, cancellationToken).ConfigureAwait(false);
-        await WritePartAsync(archive, "[Content_Types].xml", contentTypes, cancellationToken).ConfigureAwait(false);
-        await WritePartAsync(archive, "_rels/.rels", new XElement(Relationships + "Relationships",
-            CreateRelationship("rId1", "officeDocument", WorkbookPath)), cancellationToken).ConfigureAwait(false);
-        await WritePartAsync(archive, WorkbookPath, new XElement(Main + "workbook",
-            new XAttribute(XNamespace.Xmlns + "r", RelationshipBase),
-            new XElement(Main + "bookViews", new XElement(Main + "workbookView")), sheets), cancellationToken).ConfigureAwait(false);
-        await WritePartAsync(archive, "xl/_rels/workbook.xml.rels", workbookRels, cancellationToken).ConfigureAwait(false);
+        await WritePartAsync(archive, XmlNames.Parts.ContentTypeManifest, contentTypes, cancellationToken).ConfigureAwait(false);
+        await WritePartAsync(archive, XmlNames.Parts.PackageRelationships,
+            new XElement(PackageRelationshipsNamespace + XmlNames.PackageRelationshipElements.Relationships,
+                CreateRelationship("rId1", XmlNames.RelationshipTypes.OfficeDocument, XmlNames.Parts.Workbook)), cancellationToken).ConfigureAwait(false);
+        await WritePartAsync(archive, XmlNames.Parts.Workbook, new XElement(SpreadsheetNamespace + XmlNames.WorkbookElements.Workbook,
+            new XAttribute(XNamespace.Xmlns + "r", XmlNames.Namespaces.OfficeDocumentRelationships),
+            new XElement(SpreadsheetNamespace + XmlNames.WorkbookElements.BookViews,
+                new XElement(SpreadsheetNamespace + XmlNames.WorkbookElements.WorkbookView)), sheets), cancellationToken).ConfigureAwait(false);
+        await WritePartAsync(archive, XmlNames.Parts.RelationshipsFor(XmlNames.Parts.Workbook), workbookRels, cancellationToken).ConfigureAwait(false);
 
         for (var i = 0; i < tables.Length; ++i)
             await WriteSheetAsync(archive, SheetPath(i), tables[i], includeHeaders, cancellationToken).ConfigureAwait(false);
     }
 
-    private static string SheetPath(int index) => $"xl/worksheets/sheet{index + 1}.xml";
+    private static string SheetTarget(int index) => $"{XmlNames.Parts.WorksheetsDirectoryName}/sheet{index + 1}.xml";
+
+    private static string SheetPath(int index) => XmlNames.Parts.InWorkbookDirectory(SheetTarget(index));
 
     private static XElement ContentTypeOverride(string path, string contentType)
-        => new(ContentTypes + "Override", new XAttribute("PartName", "/" + path), new XAttribute("ContentType", contentType));
+        => new(ContentTypesNamespace + "Override", new XAttribute("PartName", "/" + path), new XAttribute("ContentType", contentType));
 
     private static XElement CreateRelationship(string id, string type, string target)
-        => new(Relationships + "Relationship", new XAttribute("Id", id), new XAttribute("Type", $"{RelationshipBase}/{type}"),
-            new XAttribute("Target", target));
+        => new(PackageRelationshipsNamespace + XmlNames.PackageRelationshipElements.Relationship,
+            new XAttribute(XmlNames.PackageRelationshipAttributes.Id, id),
+            new XAttribute(XmlNames.PackageRelationshipAttributes.Type, XmlNames.RelationshipTypes.TransitionalUri(type)),
+            new XAttribute(XmlNames.PackageRelationshipAttributes.Target, target));
 
     private static XmlWriter CreateWriter(Stream stream)
         => XmlWriter.Create(stream, new XmlWriterSettings { Async = true, Encoding = new UTF8Encoding(false), NewLineHandling = NewLineHandling.Entitize });
@@ -88,16 +93,17 @@ internal sealed partial class ExcelSpreadsheetSerializer
         await using var stream = await archive.CreateEntry(path).OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var writer = CreateWriter(stream);
         await writer.WriteStartDocumentAsync().ConfigureAwait(false);
-        await writer.WriteStartElementAsync(null, "worksheet", Main.NamespaceName).ConfigureAwait(false);
+        await writer.WriteStartElementAsync(null, XmlNames.WorksheetElements.Worksheet, XmlNames.Namespaces.Spreadsheet).ConfigureAwait(false);
         var hasHeader = includeHeaders && table.Columns.Count > 0;
         if (hasHeader)
         {
-            var views = new XElement(Main + "sheetViews", new XElement(Main + "sheetView", new XAttribute("workbookViewId", 0),
-                new XElement(Main + "pane", new XAttribute("ySplit", 1), new XAttribute("topLeftCell", "A2"),
+            var views = new XElement(SpreadsheetNamespace + XmlNames.WorksheetElements.SheetViews,
+                new XElement(SpreadsheetNamespace + XmlNames.WorksheetElements.SheetView, new XAttribute("workbookViewId", 0),
+                new XElement(SpreadsheetNamespace + XmlNames.WorksheetElements.Pane, new XAttribute("ySplit", 1), new XAttribute("topLeftCell", "A2"),
                     new XAttribute("activePane", "bottomLeft"), new XAttribute("state", "frozen"))));
             await views.WriteToAsync(writer, cancellationToken).ConfigureAwait(false);
         }
-        await writer.WriteStartElementAsync(null, "sheetData", Main.NamespaceName).ConfigureAwait(false);
+        await writer.WriteStartElementAsync(null, XmlNames.WorksheetElements.SheetData, XmlNames.Namespaces.Spreadsheet).ConfigureAwait(false);
         var index = 0;
         if (hasHeader)
         {
@@ -128,30 +134,35 @@ internal sealed partial class ExcelSpreadsheetSerializer
         if (hasHeader)
         {
             var range = SpreadsheetHelpers.CreateCellReference(0, 0, table.Columns.Count - 1, index - 1);
-            await new XElement(Main + "autoFilter", new XAttribute("ref", range)).WriteToAsync(writer, cancellationToken).ConfigureAwait(false);
+            await new XElement(SpreadsheetNamespace + XmlNames.WorksheetElements.AutoFilter, new XAttribute("ref", range))
+                .WriteToAsync(writer, cancellationToken).ConfigureAwait(false);
         }
         await writer.WriteEndDocumentAsync().ConfigureAwait(false);
     }
 
-    private static XElement CreateRow(int index) => new(Main + "row", new XAttribute("r", index + 1));
+    private static XElement CreateRow(int index)
+        => new(SpreadsheetNamespace + XmlNames.WorksheetElements.Row, new XAttribute(XmlNames.RowAttributes.Index, index + 1));
 
     private static XElement CreateCell(object value, int column, int row)
     {
-        var cell = new XElement(Main + "c", new XAttribute("r", SpreadsheetHelpers.CreateCellReference(column, row)));
+        var cell = new XElement(SpreadsheetNamespace + XmlNames.WorksheetElements.Cell,
+            new XAttribute(XmlNames.CellAttributes.Reference, SpreadsheetHelpers.CreateCellReference(column, row)));
+        var valueElement = SpreadsheetNamespace + XmlNames.WorksheetElements.CellValue;
         switch (value)
         {
             case bool boolean:
-                cell.Add(new XAttribute("t", "b"), new XElement(Main + "v", boolean ? "1" : "0"));
+                cell.Add(new XAttribute(XmlNames.CellAttributes.Type, XmlNames.CellTypes.Boolean), new XElement(valueElement, boolean ? "1" : "0"));
                 break;
             case sbyte or byte or short or ushort or int or uint or long or ulong or decimal:
             case float single when float.IsFinite(single):
             case double number when double.IsFinite(number):
-                cell.Add(new XElement(Main + "v", Convert.ToString(value, Invariant)));
+                cell.Add(new XElement(valueElement, Convert.ToString(value, Invariant)));
                 break;
             default:
                 var text = value is DateTime date ? date.ToString("O", Invariant) : Convert.ToString(value, Invariant) ?? "";
-                cell.Add(new XAttribute("t", "inlineStr"), new XElement(Main + "is",
-                    new XElement(Main + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), EncodeText(text))));
+                cell.Add(new XAttribute(XmlNames.CellAttributes.Type, XmlNames.CellTypes.InlineString),
+                    new XElement(SpreadsheetNamespace + XmlNames.TextElements.InlineString,
+                        new XElement(SpreadsheetNamespace + XmlNames.TextElements.Text, new XAttribute(XNamespace.Xml + "space", "preserve"), EncodeText(text))));
                 break;
         }
         return cell;

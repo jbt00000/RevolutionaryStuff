@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
+using XmlNames = RevolutionaryStuff.Core.ETL.SpreadsheetOpenXml;
 
 namespace RevolutionaryStuff.Core.ETL;
 
@@ -26,12 +27,12 @@ internal sealed partial class ExcelSpreadsheetSerializer
         using var reader = CreateReader(stream);
         var ns = workbook.Namespace;
         if (await reader.MoveToContentAsync().ConfigureAwait(false) != XmlNodeType.Element
-            || reader.LocalName != "worksheet" || reader.NamespaceURI != ns.NamespaceName)
+            || reader.LocalName != XmlNames.WorksheetElements.Worksheet || reader.NamespaceURI != ns.NamespaceName)
             throw new InvalidDataException($"'{sheet.Path}' is not an Open XML worksheet.");
         while (await reader.ReadAsync().ConfigureAwait(false))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (reader.NodeType == XmlNodeType.Element && reader.Depth == 1 && reader.LocalName == "sheetData" && reader.NamespaceURI == ns.NamespaceName)
+            if (reader.NodeType == XmlNodeType.Element && reader.Depth == 1 && reader.LocalName == XmlNames.WorksheetElements.SheetData && reader.NamespaceURI == ns.NamespaceName)
                 break;
         }
         if (reader.EOF)
@@ -50,7 +51,7 @@ internal sealed partial class ExcelSpreadsheetSerializer
             cancellationToken.ThrowIfCancellationRequested();
             if (reader.Depth <= 1)
                 break;
-            if (reader.NodeType != XmlNodeType.Element || reader.Depth != 2 || reader.LocalName != "row" || reader.NamespaceURI != ns.NamespaceName)
+            if (reader.NodeType != XmlNodeType.Element || reader.Depth != 2 || reader.LocalName != XmlNames.WorksheetElements.Row || reader.NamespaceURI != ns.NamespaceName)
                 continue;
 
             using var subtree = reader.ReadSubtree();
@@ -155,9 +156,9 @@ internal sealed partial class ExcelSpreadsheetSerializer
 
     private static int GetRowNumber(XElement row, XNamespace ns, int fallback)
     {
-        if ((string)row.Attribute("r") is { } number)
+        if ((string)row.Attribute(XmlNames.RowAttributes.Index) is { } number)
             return ParseRowNumber(number);
-        return (string)row.Element(ns + "c")?.Attribute("r") is { } reference
+        return (string)row.Element(ns + XmlNames.WorksheetElements.Cell)?.Attribute(XmlNames.CellAttributes.Reference) is { } reference
             ? ParseCellReference(reference).Row : fallback;
     }
 
@@ -184,10 +185,10 @@ internal sealed partial class ExcelSpreadsheetSerializer
     {
         var ns = workbook.Namespace;
         var values = new List<object>();
-        foreach (var cell in row.Elements(ns + "c"))
+        foreach (var cell in row.Elements(ns + XmlNames.WorksheetElements.Cell))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var reference = (string)cell.Attribute("r");
+            var reference = (string)cell.Attribute(XmlNames.CellAttributes.Reference);
             var (column, cellRow) = reference != null ? ParseCellReference(reference) : (values.Count, rowNumber);
             if (column < values.Count || column >= MaxColumns || cellRow != rowNumber)
                 throw new InvalidDataException($"Invalid cell position '{reference}' in worksheet row {rowNumber}.");
@@ -201,23 +202,23 @@ internal sealed partial class ExcelSpreadsheetSerializer
     private static object ReadCellValue(XElement cell, Workbook workbook, bool asText)
     {
         var ns = workbook.Namespace;
-        var type = (string)cell.Attribute("t");
-        if (type == "inlineStr")
-            return cell.Element(ns + "is") is { } inline ? ReadText(inline, ns) : null;
-        var value = cell.Element(ns + "v")?.Value;
+        var type = (string)cell.Attribute(XmlNames.CellAttributes.Type);
+        if (type == XmlNames.CellTypes.InlineString)
+            return cell.Element(ns + XmlNames.TextElements.InlineString) is { } inline ? ReadText(inline, ns) : null;
+        var value = cell.Element(ns + XmlNames.WorksheetElements.CellValue)?.Value;
         if (value == null)
             return null;
         return type switch
         {
-            "s" => int.TryParse(value, NumberStyles.None, Invariant, out var index) && index < workbook.SharedStrings.Length
+            XmlNames.CellTypes.SharedString => int.TryParse(value, NumberStyles.None, Invariant, out var index) && index < workbook.SharedStrings.Length
                 ? workbook.SharedStrings[index] : throw new InvalidDataException($"Invalid shared string index '{value}'."),
-            "b" when !asText => value switch
+            XmlNames.CellTypes.Boolean when !asText => value switch
             {
                 "1" => true,
                 "0" => false,
                 _ => throw new InvalidDataException($"Invalid Boolean cell value '{value}'."),
             },
-            "str" => DecodeText(value),
+            XmlNames.CellTypes.String => DecodeText(value),
             _ => value,
         };
     }

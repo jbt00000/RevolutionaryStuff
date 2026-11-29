@@ -76,8 +76,12 @@ public abstract class ApiProgram
         //});
     }
 
+    protected virtual void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    { }
+
     protected virtual void ConfigureServices(IServiceCollection services)
     {
+        ConfigureServices(services, Configuration);
         services.ConfigureHttpJsonOptions(options =>
         {
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
