@@ -15,6 +15,23 @@ namespace RevolutionaryStuff.Core.Tests;
 public class SpreadsheetHelperTests
 {
     [TestMethod]
+    [DataRow(0, 0, "A1")]
+    [DataRow(25, 4, "Z5")]
+    [DataRow(26, 4, "AA5")]
+    [DataRow(16383, 1048575, "XFD1048576")]
+    public void CellReferencesRoundTripAcrossColumnBoundaries(int column, int row, string expected)
+    {
+        Assert.AreEqual(expected, SpreadsheetHelpers.CreateCellReference(column, row));
+        Assert.AreEqual((column, row + 1), ExcelCellReference.Parse(expected));
+    }
+
+    [TestMethod]
+    public void CreateCellReferenceFormatsBothRangeEndpoints()
+    {
+        Assert.AreEqual("Z5:AA8", SpreadsheetHelpers.CreateCellReference(25, 4, 26, 7));
+    }
+
+    [TestMethod]
     public async Task ToSpreadsheetOverloadsUseTheCanonicalWriterWithoutATemplate()
     {
         using var data = CreateDataSet();
@@ -80,38 +97,32 @@ public class SpreadsheetHelperTests
     }
 
     [TestMethod]
-    public void SaveSharedStringsEmptyCreate()
+    public async Task EmptySharedStringTableRoundTrips()
     {
         using var st = new MemoryStream();
-        SpreadsheetHelpers.SaveSharedStrings(st);
+        await new ExcelSpreadsheetSerializer.SharedStringTable().WriteAsync(st);
         st.Position = 0;
-        var d = SpreadsheetHelpers.LoadSharedStrings(st);
-        Assert.HasCount(0, d);
+        var table = ExcelSpreadsheetSerializer.SharedStringTable.Load(st);
+        Assert.AreEqual(0, table.Count);
     }
 
     [TestMethod]
-    public void SaveSharedStringsManyCreate()
+    public async Task SharedStringTableRoundTripsIndexes()
     {
         using var st = new MemoryStream();
-        var sharedStrings = new Dictionary<string, int>();
-        sharedStrings.FindOrCreateSharedString("Jason");
-        sharedStrings.FindOrCreateSharedString("Bryce");
-        sharedStrings.FindOrCreateSharedString("Thomas");
-        for (var z = 0; z < 10000; ++z)
+        var table = new ExcelSpreadsheetSerializer.SharedStringTable();
+        var textValues = new List<string> { "", "  ", " leading ", "_x0041_", "line\r\n\u0001" };
+        textValues.AddRange(Enumerable.Range(0, 10000).Select(index => index.ToString()));
+        for (var index = 0; index < textValues.Count; ++index)
         {
-            var num = Stuff.RandomWithRandomSeed.Next(1000000);
-            var indexA = sharedStrings.FindOrCreateSharedString($"{z}");
-            var indexB = sharedStrings.FindOrCreateSharedString($"{z}");
-            Assert.AreEqual(indexA, indexB);
-            sharedStrings.FindOrCreateSharedString($"{num}");
+            Assert.AreEqual(index, table.GetOrAdd(textValues[index]));
+            Assert.AreEqual(index, table.GetOrAdd(textValues[index]));
         }
-        SpreadsheetHelpers.SaveSharedStrings(st, sharedStrings);
+        await table.WriteAsync(st);
         st.Position = 0;
-        var d = SpreadsheetHelpers.LoadSharedStrings(st);
-        Assert.HasCount(sharedStrings.Count, d);
-        foreach (var kvp in sharedStrings)
-        {
-            Assert.AreEqual(kvp.Value, d.FindOrCreateSharedString(kvp.Key));
-        }
+        var loaded = ExcelSpreadsheetSerializer.SharedStringTable.Load(st);
+        Assert.AreEqual(textValues.Count, loaded.Count);
+        for (var index = 0; index < textValues.Count; ++index)
+            Assert.AreEqual(index, loaded.GetOrAdd(textValues[index]));
     }
 }

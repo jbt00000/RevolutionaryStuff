@@ -133,7 +133,9 @@ public class ExcelSpreadsheetSerializerTests
     }
 
     [TestMethod]
-    public async Task WriteAsyncCreatesWorkbookPartsAndRoundTripsTabularValues()
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task WriteAsyncCreatesWorkbookPartsAndRoundTripsTabularValues(bool useSharedStrings)
     {
         using var data = new DataSet();
         var items = data.Tables.Add("One & Two");
@@ -145,9 +147,13 @@ public class ExcelSpreadsheetSerializerTests
         var notes = data.Tables.Add("Second");
         notes.Columns.Add("Text");
         notes.Rows.Add("another sheet");
+        notes.Rows.Add(text);
         using var bytes = new MemoryStream();
         using var output = new NonSeekableStream(bytes);
-        await Serializer().WriteAsync(data, output);
+        if (useSharedStrings)
+            await Serializer().WriteAsync(data, output);
+        else
+            await Serializer().WriteAsync(data, output, new ExcelSpreadsheetWriteSettings { UseSharedStrings = false });
 
         Assert.IsTrue(output.CanWrite);
         bytes.Position = 0;
@@ -161,11 +167,33 @@ public class ExcelSpreadsheetSerializerTests
                 .Elements(ns + "sheet").Select(sheet => (string)sheet.Attribute("name")).ToArray());
             var sheet = ReadPart(archive, "xl/worksheets/sheet1.xml");
             var cells = sheet.Descendants(ns + "c").ToDictionary(cell => (string)cell.Attribute("r"));
-            Assert.AreEqual("inlineStr", (string)cells["A2"].Attribute("t"));
+            Assert.AreEqual(useSharedStrings ? "s" : "inlineStr", (string)cells["A2"].Attribute("t"));
             Assert.IsNull(cells["A2"].Element(ns + "f"));
             Assert.AreEqual("12.5", cells["B2"].Element(ns + "v").Value);
             Assert.AreEqual("b", (string)cells["C2"].Attribute("t"));
-            Assert.IsNotNull(archive.GetEntry("xl/worksheets/sheet2.xml"));
+            var otherSheet = ReadPart(archive, "xl/worksheets/sheet2.xml");
+            var contentTypes = ReadPart(archive, "[Content_Types].xml");
+            var sharedStringOverride = contentTypes.Elements().SingleOrDefault(element => (string)element.Attribute("PartName") == "/xl/sharedStrings.xml");
+            var relationships = ReadPart(archive, "xl/_rels/workbook.xml.rels");
+            var sharedStringRelationship = relationships.Elements().SingleOrDefault(element => (string)element.Attribute("Target") == "sharedStrings.xml");
+            if (useSharedStrings)
+            {
+                Assert.AreEqual("application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml", (string)sharedStringOverride.Attribute("ContentType"));
+                Assert.AreEqual("http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings", (string)sharedStringRelationship.Attribute("Type"));
+                var sharedStrings = ReadPart(archive, "xl/sharedStrings.xml");
+                Assert.AreEqual(ns + "sst", sharedStrings.Name);
+                Assert.AreEqual(5, sharedStrings.Elements(ns + "si").Count());
+                var otherCells = otherSheet.Descendants(ns + "c").ToDictionary(cell => (string)cell.Attribute("r"));
+                Assert.AreEqual(cells["A1"].Element(ns + "v").Value, otherCells["A1"].Element(ns + "v").Value);
+                Assert.AreEqual(cells["A2"].Element(ns + "v").Value, otherCells["A3"].Element(ns + "v").Value);
+                Assert.IsFalse(sheet.Descendants(ns + "is").Any());
+            }
+            else
+            {
+                Assert.IsNull(sharedStringOverride);
+                Assert.IsNull(sharedStringRelationship);
+                Assert.IsNull(archive.GetEntry("xl/sharedStrings.xml"));
+            }
         }
 
         bytes.Position = 0;
@@ -173,6 +201,7 @@ public class ExcelSpreadsheetSerializerTests
         await Serializer().ReadAsync(bytes, result);
         CollectionAssert.AreEqual(new object[] { text, "12.5", "True" }, result.Tables[0].Rows[0].ItemArray);
         Assert.AreEqual("another sheet", result.Tables[1].Rows[0][0]);
+        Assert.AreEqual(text, result.Tables[1].Rows[1][0]);
     }
 
     [TestMethod]
