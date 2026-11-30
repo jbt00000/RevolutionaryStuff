@@ -156,19 +156,11 @@ internal sealed partial class ExcelSpreadsheetSerializer : IExcelSpreadsheetSeri
         }
 
         var sharedRel = rels.Values.FirstOrDefault(rel => IsRelationship(rel, XmlNames.RelationshipTypes.SharedStringTable));
-        var sharedStrings = new List<string>();
-        if (sharedRel != null)
-        {
-            var shared = await ReadPartAsync(archive, ResolvePartPath(workbookPath, sharedRel), cancellationToken).ConfigureAwait(false);
-            foreach (var item in shared.Elements(ns + XmlNames.TextElements.SharedStringItem))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                sharedStrings.Add(ReadText(item, ns));
-            }
-        }
+        var sharedStrings = sharedRel == null ? [] : ReadSharedStrings(
+            await ReadPartAsync(archive, ResolvePartPath(workbookPath, sharedRel), cancellationToken).ConfigureAwait(false), ns, cancellationToken);
 
         var date1904 = (string)workbook.Element(ns + XmlNames.WorkbookElements.WorkbookProperties)?.Attribute("date1904");
-        return new Workbook(ns, sheets.ToArray(), sharedStrings.ToArray(), date1904 is "1" or "true");
+        return new Workbook(ns, sheets.ToArray(), sharedStrings, date1904 is "1" or "true");
     }
 
     private static string RequiredAttribute(XElement element, XName name)

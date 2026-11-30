@@ -67,7 +67,16 @@ public static class SpreadsheetHelpers
             var workDir = Path.Combine(dir, "t");
             ZipFile.ExtractToDirectory(tfn, workDir);
             var sharedStringsPath = Path.Combine(workDir, ExcelXmlNames.Parts.InWorkbookDirectory(ExcelXmlNames.Parts.SharedStringTableFileName));
-            var indexBySharedString = LoadSharedStrings(sharedStringsPath);
+            ExcelSpreadsheetSerializer.SharedStringTable sharedStrings;
+            if (File.Exists(sharedStringsPath))
+            {
+                using var input = File.OpenRead(sharedStringsPath);
+                sharedStrings = ExcelSpreadsheetSerializer.SharedStringTable.Load(input);
+            }
+            else
+            {
+                sharedStrings = new ExcelSpreadsheetSerializer.SharedStringTable();
+            }
 
             var itemsByType = new MultipleValueDictionary<string, Item>
             {
@@ -78,11 +87,12 @@ public static class SpreadsheetHelpers
                 var fn = RegexHelpers.Common.NonWordChars().Replace(dt.TableName, " ").ToUpperCamelCase();
                 var target = $"{ExcelXmlNames.Parts.WorksheetsDirectoryName}/{fn}.xml";
                 var sheetPath = Path.Combine(workDir, ExcelXmlNames.Parts.InWorkbookDirectory(target));
-                SaveSheet(sheetPath, indexBySharedString, dt);
+                SaveSheet(sheetPath, sharedStrings, dt);
                 itemsByType.Add(WorksheetRelationshipType, new Item(target) { Name = dt.TableName });
         }
 
-            SaveSharedStrings(sharedStringsPath, indexBySharedString);
+            using (var output = File.Create(sharedStringsPath))
+                sharedStrings.WriteAsync(output).GetAwaiter().GetResult();
             SaveRels(Path.Combine(workDir, ExcelXmlNames.Parts.RelationshipsFor(ExcelXmlNames.Parts.Workbook)), itemsByType);
             SaveWorkbook(Path.Combine(workDir, ExcelXmlNames.Parts.Workbook), itemsByType);
             Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
@@ -164,7 +174,7 @@ public static class SpreadsheetHelpers
         }
     }
 
-    private static void SaveSheet(string path, IDictionary<string, int> indexBySharedString, DataTable dt)
+    private static void SaveSheet(string path, ExcelSpreadsheetSerializer.SharedStringTable sharedStrings, DataTable dt)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         using var writer = XmlWriter.Create(path);
@@ -185,11 +195,11 @@ public static class SpreadsheetHelpers
             writer.WriteEndElement(); //SheetViews
             writer.WriteStartElement(ExcelXmlNames.WorksheetElements.SheetData, ExcelXmlNames.Namespaces.Spreadsheet);
             {
-                WriteTableHeaders(writer, dt.Columns, indexBySharedString);
+                WriteTableHeaders(writer, dt.Columns, sharedStrings);
                 var rowNum = 1;
                 foreach (DataRow row in dt.Rows)
                 {
-                    WriteRow(writer, row, indexBySharedString, rowNum++);
+                    WriteRow(writer, row, sharedStrings, rowNum++);
                 }
             }
             writer.WriteEndElement(); //sheetdata
@@ -199,30 +209,30 @@ public static class SpreadsheetHelpers
         writer.WriteEndDocument();
     }
 
-    private static void WriteRow(XmlWriter writer, DataRow row, IDictionary<string, int> indexBySharedString, int absRowNum)
+    private static void WriteRow(XmlWriter writer, DataRow row, ExcelSpreadsheetSerializer.SharedStringTable sharedStrings, int absRowNum)
     {
         writer.WriteStartElement(ExcelXmlNames.WorksheetElements.Row, ExcelXmlNames.Namespaces.Spreadsheet);
         writer.WriteAttributeString(ExcelXmlNames.RowAttributes.Index, (1 + absRowNum).ToString());
         var colNum = 0;
         foreach (var val in row.ItemArray)
         {
-            WriteCell(writer, colNum++, absRowNum, val, indexBySharedString);
+            WriteCell(writer, colNum++, absRowNum, val, sharedStrings);
         }
         writer.WriteEndElement(); //row
     }
 
-    private static void WriteTableHeaders(XmlWriter writer, DataColumnCollection cols, IDictionary<string, int> indexBySharedString)
+    private static void WriteTableHeaders(XmlWriter writer, DataColumnCollection cols, ExcelSpreadsheetSerializer.SharedStringTable sharedStrings)
     {
         writer.WriteStartElement(ExcelXmlNames.WorksheetElements.Row, ExcelXmlNames.Namespaces.Spreadsheet);
         writer.WriteAttributeString(ExcelXmlNames.RowAttributes.Index, "1");
         foreach (DataColumn col in cols)
         {
-            WriteCell(writer, col.Ordinal, 0, col.ColumnName, indexBySharedString, 14);
+            WriteCell(writer, col.Ordinal, 0, col.ColumnName, sharedStrings, 14);
         }
         writer.WriteEndElement(); //row
     }
 
-    private static void WriteCell(XmlWriter writer, int colNum, int rowNum, object val, IDictionary<string, int> indexBySharedString, int? style = null)
+    private static void WriteCell(XmlWriter writer, int colNum, int rowNum, object val, ExcelSpreadsheetSerializer.SharedStringTable sharedStrings, int? style = null)
     {
         string cellType;
         string cellValue;
@@ -246,7 +256,7 @@ public static class SpreadsheetHelpers
         }
         else
         {
-            cellValue = FindOrCreateSharedString(indexBySharedString, Stuff.ObjectToString(val)).ToString();
+            cellValue = sharedStrings.GetOrAdd(Stuff.ObjectToString(val)).ToString();
             cellType = ExcelXmlNames.CellTypes.SharedString;
         }
 
@@ -280,82 +290,4 @@ public static class SpreadsheetHelpers
         return cr;
     }
 
-    extension(IDictionary<string, int> sources)
-    {
-        internal int FindOrCreateSharedString(string s)
-        {
-            if (!sources.TryGetValue(s, out var pos))
-            {
-                pos = sources.Count;
-                sources[s] = pos;
-            }
-            return pos;
-        }
-    }
-
-    private static IDictionary<string, int> LoadSharedStrings(string sharedStringsPath)
-    {
-        Requires.Text(sharedStringsPath);
-
-        using var st = File.Exists(sharedStringsPath) ? (Stream)File.OpenRead(sharedStringsPath) : new MemoryStream();
-        return LoadSharedStrings(st);
-    }
-
-    internal static IDictionary<string, int> LoadSharedStrings(Stream st)
-    {
-        Requires.ReadableStreamArg(st);
-
-        var d = new Dictionary<string, int>();
-        if (st.Length > 0)
-        {
-            var reader = XmlReader.Create(st, new XmlReaderSettings { CloseInput = false });
-            while (reader.Read())
-            {
-                if (reader.NodeType == XmlNodeType.Element && reader.LocalName == ExcelXmlNames.TextElements.Text && reader.NamespaceURI == ExcelXmlNames.Namespaces.Spreadsheet)
-                {
-                    for (; reader.Read();)
-                    {
-                        if (reader.NodeType == XmlNodeType.Text)
-                        {
-                            d[reader.Value] = d.Count;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        return d;
-    }
-
-    private static void SaveSharedStrings(string sharedStringsPath, IDictionary<string, int> sharedStrings)
-    {
-        Requires.Text(sharedStringsPath);
-        using var st = File.Create(sharedStringsPath);
-        SaveSharedStrings(st, sharedStrings);
-    }
-
-    internal static void SaveSharedStrings(Stream st, IDictionary<string, int> sharedStrings = null)
-    {
-        Requires.WriteableStreamArg(st);
-        sharedStrings ??= new Dictionary<string, int>();
-
-        using var writer = XmlWriter.Create(st);
-        writer.WriteStartDocument(true);
-        writer.WriteStartElement(ExcelXmlNames.TextElements.SharedStringTable, ExcelXmlNames.Namespaces.Spreadsheet);
-        writer.WriteAttributeString("count", sharedStrings.Count.ToString());
-        writer.WriteAttributeString("uniqueCount", sharedStrings.Count.ToString());
-        var lastNum = -1;
-        foreach (var kvp in sharedStrings.ToList().OrderBy(z => z.Value))
-        {
-            if (++lastNum != kvp.Value) throw new Exception("Shared strings not in order or zero based");
-            writer.WriteStartElement(ExcelXmlNames.TextElements.SharedStringItem, ExcelXmlNames.Namespaces.Spreadsheet);
-            writer.WriteStartElement(ExcelXmlNames.TextElements.Text, ExcelXmlNames.Namespaces.Spreadsheet);
-            writer.WriteString(kvp.Key);
-            writer.WriteEndElement();//t                    
-            writer.WriteEndElement();//si                    
-        }
-        writer.WriteEndElement();//sst
-        writer.WriteEndDocument();
-        writer.Flush();
-    }
 }

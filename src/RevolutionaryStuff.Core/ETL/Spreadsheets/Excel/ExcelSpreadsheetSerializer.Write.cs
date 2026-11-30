@@ -21,6 +21,7 @@ internal sealed partial class ExcelSpreadsheetSerializer
             throw new ArgumentException("An Excel workbook requires at least one worksheet.", nameof(tables));
 
         var includeHeaders = excelSettings?.SpreadsheetSettings?.IncludeColumnHeaders ?? true;
+        var sharedStrings = (excelSettings?.UseSharedStrings ?? true) ? new SharedStringTable() : null;
         var sheetNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var sheets = new XElement(SpreadsheetNamespace + ExcelXmlNames.WorkbookElements.Sheets);
         var workbookRels = new XElement(PackageRelationshipsNamespace + ExcelXmlNames.PackageRelationshipElements.Relationships);
@@ -51,6 +52,19 @@ internal sealed partial class ExcelSpreadsheetSerializer
         }
 
         await using var archive = await OpenAsync(destination, ZipArchiveMode.Create, cancellationToken).ConfigureAwait(false);
+        for (var i = 0; i < tables.Length; ++i)
+            await WriteSheetAsync(archive, SheetPath(i), tables[i], includeHeaders, sharedStrings, cancellationToken).ConfigureAwait(false);
+
+        if (sharedStrings is { Count: > 0 })
+        {
+            var target = ExcelXmlNames.Parts.SharedStringTableFileName;
+            var path = ExcelXmlNames.Parts.InWorkbookDirectory(target);
+            workbookRels.Add(CreateRelationship($"rId{tables.Length + 1}", ExcelXmlNames.RelationshipTypes.SharedStringTable, target));
+            contentTypes.Add(ContentTypeOverride(path, ExcelXmlNames.Parts.SharedStringTableContentType));
+            await using var stream = await archive.CreateEntry(path).OpenAsync(cancellationToken).ConfigureAwait(false);
+            await sharedStrings.WriteAsync(stream, cancellationToken).ConfigureAwait(false);
+        }
+
         await WritePartAsync(archive, ExcelXmlNames.Parts.ContentTypeManifest, contentTypes, cancellationToken).ConfigureAwait(false);
         await WritePartAsync(archive, ExcelXmlNames.Parts.PackageRelationships,
             new XElement(PackageRelationshipsNamespace + ExcelXmlNames.PackageRelationshipElements.Relationships,
@@ -60,9 +74,6 @@ internal sealed partial class ExcelSpreadsheetSerializer
             new XElement(SpreadsheetNamespace + ExcelXmlNames.WorkbookElements.BookViews,
                 new XElement(SpreadsheetNamespace + ExcelXmlNames.WorkbookElements.WorkbookView)), sheets), cancellationToken).ConfigureAwait(false);
         await WritePartAsync(archive, ExcelXmlNames.Parts.RelationshipsFor(ExcelXmlNames.Parts.Workbook), workbookRels, cancellationToken).ConfigureAwait(false);
-
-        for (var i = 0; i < tables.Length; ++i)
-            await WriteSheetAsync(archive, SheetPath(i), tables[i], includeHeaders, cancellationToken).ConfigureAwait(false);
     }
 
     private static string SheetTarget(int index) => $"{ExcelXmlNames.Parts.WorksheetsDirectoryName}/sheet{index + 1}.xml";
@@ -89,7 +100,7 @@ internal sealed partial class ExcelSpreadsheetSerializer
     }
 
     private static async Task WriteSheetAsync(ZipArchive archive, string path, DataTable table, bool includeHeaders,
-        CancellationToken cancellationToken)
+        SharedStringTable sharedStrings, CancellationToken cancellationToken)
     {
         await using var stream = await archive.CreateEntry(path).OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var writer = CreateWriter(stream);
@@ -110,7 +121,7 @@ internal sealed partial class ExcelSpreadsheetSerializer
         {
             var row = CreateRow(index);
             foreach (DataColumn column in table.Columns)
-                row.Add(CreateCell(column.ColumnName, column.Ordinal, index));
+                row.Add(CreateCell(column.ColumnName, column.Ordinal, index, sharedStrings));
             await row.WriteToAsync(writer, cancellationToken).ConfigureAwait(false);
             ++index;
         }
@@ -126,7 +137,7 @@ internal sealed partial class ExcelSpreadsheetSerializer
                 cancellationToken.ThrowIfCancellationRequested();
                 var value = data[column];
                 if (value != DBNull.Value)
-                    row.Add(CreateCell(value, column, index));
+                    row.Add(CreateCell(value, column, index, sharedStrings));
             }
             await row.WriteToAsync(writer, cancellationToken).ConfigureAwait(false);
             ++index;
@@ -144,7 +155,7 @@ internal sealed partial class ExcelSpreadsheetSerializer
     private static XElement CreateRow(int index)
         => new(SpreadsheetNamespace + ExcelXmlNames.WorksheetElements.Row, new XAttribute(ExcelXmlNames.RowAttributes.Index, index + 1));
 
-    private static XElement CreateCell(object value, int column, int row)
+    private static XElement CreateCell(object value, int column, int row, SharedStringTable sharedStrings)
     {
         var cell = new XElement(SpreadsheetNamespace + ExcelXmlNames.WorksheetElements.Cell,
             new XAttribute(ExcelXmlNames.CellAttributes.Reference, SpreadsheetHelpers.CreateCellReference(column, row)));
@@ -161,9 +172,12 @@ internal sealed partial class ExcelSpreadsheetSerializer
                 break;
             default:
                 var text = value is DateTime date ? date.ToString("O", Invariant) : Convert.ToString(value, Invariant) ?? "";
-                cell.Add(new XAttribute(ExcelXmlNames.CellAttributes.Type, ExcelXmlNames.CellTypes.InlineString),
-                    new XElement(SpreadsheetNamespace + ExcelXmlNames.TextElements.InlineString,
-                        new XElement(SpreadsheetNamespace + ExcelXmlNames.TextElements.Text, new XAttribute(XNamespace.Xml + "space", "preserve"), EncodeText(text))));
+                if (sharedStrings != null)
+                    cell.Add(new XAttribute(ExcelXmlNames.CellAttributes.Type, ExcelXmlNames.CellTypes.SharedString),
+                        new XElement(valueElement, sharedStrings.GetOrAdd(text)));
+                else
+                    cell.Add(new XAttribute(ExcelXmlNames.CellAttributes.Type, ExcelXmlNames.CellTypes.InlineString),
+                        new XElement(SpreadsheetNamespace + ExcelXmlNames.TextElements.InlineString, CreateTextElement(text)));
                 break;
         }
         return cell;

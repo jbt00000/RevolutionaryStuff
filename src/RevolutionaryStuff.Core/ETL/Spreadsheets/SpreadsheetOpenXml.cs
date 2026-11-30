@@ -31,6 +31,7 @@ internal static class SpreadsheetOpenXml
         public const string SharedStringTableFileName = "sharedStrings.xml";
         public const string WorkbookContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
         public const string WorksheetContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
+        public const string SharedStringTableContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml";
 
         public static string RelationshipsFor(string partPath)
         {
