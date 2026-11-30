@@ -1,4 +1,4 @@
-﻿namespace RevolutionaryStuff.Core.ETL;
+﻿namespace RevolutionaryStuff.Core.ETL.Spreadsheets;
 
 internal static class SpreadsheetOpenXml
 {

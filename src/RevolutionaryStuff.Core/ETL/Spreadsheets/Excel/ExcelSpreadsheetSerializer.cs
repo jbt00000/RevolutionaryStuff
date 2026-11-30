@@ -6,7 +6,9 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
-using XmlNames = RevolutionaryStuff.Core.ETL.SpreadsheetOpenXml;
+using RevolutionaryStuff.Core.ETL.Spreadsheets;
+using RevolutionaryStuff.Core.ETL.Spreadsheets.Excel;
+using XmlNames = RevolutionaryStuff.Core.ETL.Spreadsheets.SpreadsheetOpenXml;
 
 namespace RevolutionaryStuff.Core.ETL;
 

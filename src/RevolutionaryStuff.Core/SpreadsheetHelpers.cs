@@ -4,7 +4,8 @@ using System.IO.Compression;
 using System.Xml;
 using RevolutionaryStuff.Core.Collections;
 using RevolutionaryStuff.Core.ETL;
-using ExcelXmlNames = RevolutionaryStuff.Core.ETL.SpreadsheetOpenXml;
+using RevolutionaryStuff.Core.ETL.Spreadsheets.Excel;
+using ExcelXmlNames = RevolutionaryStuff.Core.ETL.Spreadsheets.SpreadsheetOpenXml;
 
 namespace RevolutionaryStuff.Core;
 

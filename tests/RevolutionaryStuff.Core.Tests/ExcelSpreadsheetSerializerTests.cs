@@ -10,6 +10,8 @@ using System.Xml.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using RevolutionaryStuff.Core.ETL;
+using RevolutionaryStuff.Core.ETL.Spreadsheets;
+using RevolutionaryStuff.Core.ETL.Spreadsheets.Excel;
 
 namespace RevolutionaryStuff.Core.Tests;
 
