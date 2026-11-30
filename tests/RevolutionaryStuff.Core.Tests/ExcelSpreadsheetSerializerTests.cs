@@ -176,16 +176,32 @@ public class ExcelSpreadsheetSerializerTests
     }
 
     [TestMethod]
-    public async Task WriteAndReadAsyncSupportHeaderlessTablesAndCustomConversion()
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public async Task WriteAndReadAsyncSupportHeaderlessTablesAndCustomConversion(bool useExcelSettings, bool writeDataSet)
     {
-        using var table = new DataTable();
+        using var data = new DataSet();
+        var table = data.Tables.Add("Values");
         table.Columns.Add("Value", typeof(int));
         table.Rows.Add(42);
         using var stream = new MemoryStream();
-        await Serializer().WriteAsync(table, stream, new SpreadsheetWriteSettings { IncludeColumnHeaders = false });
+        var settings = new SpreadsheetWriteSettings { IncludeColumnHeaders = false };
+        var serializer = Serializer();
+        if (useExcelSettings)
+        {
+            var excelSettings = new ExcelSpreadsheetWriteSettings { SpreadsheetSettings = settings };
+            await (writeDataSet ? serializer.WriteAsync(data, stream, excelSettings) : serializer.WriteAsync(table, stream, excelSettings));
+        }
+        else
+        {
+            ISpreadsheetSerializer spreadsheetSerializer = serializer;
+            await (writeDataSet ? spreadsheetSerializer.WriteAsync(data, stream, settings) : spreadsheetSerializer.WriteAsync(table, stream, settings));
+        }
         stream.Position = 0;
         using var result = table.Clone();
-        await Serializer().ReadAsync(stream, result, new SpreadsheetTableReadSettings
+        await serializer.ReadAsync(stream, result, new SpreadsheetTableReadSettings
         {
             HasHeaderRow = false,
             TypeConverter = (value, _) => int.Parse((string)value) + 1,
@@ -205,6 +221,8 @@ public class ExcelSpreadsheetSerializerTests
         await Assert.ThrowsAsync<OperationCanceledException>(() => Serializer().ReadAsync(input, table,
             new SpreadsheetTableReadSettings { SkipWhileTester = _ => { cancellation.Cancel(); return true; } }, cancellation.Token));
         await Assert.ThrowsAsync<OperationCanceledException>(() => Serializer().WriteAsync(table, output, cancellationToken: cancellation.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Serializer().WriteAsync(table, output,
+            new ExcelSpreadsheetWriteSettings(), cancellation.Token));
         Assert.IsTrue(input.CanRead);
         Assert.IsTrue(output.CanWrite);
         Assert.AreEqual(0L, output.Length);

@@ -5,14 +5,14 @@ using System.Text;
 using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
-using RevolutionaryStuff.Core.ETL.Spreadsheets;
+using RevolutionaryStuff.Core.ETL.Spreadsheets.Excel;
 using ExcelXmlNames = RevolutionaryStuff.Core.ETL.Spreadsheets.SpreadsheetOpenXml;
 
 namespace RevolutionaryStuff.Core.ETL;
 
 internal sealed partial class ExcelSpreadsheetSerializer
 {
-    private static async Task WriteWorkbookAsync(DataTable[] tables, Stream destination, SpreadsheetWriteSettings settings,
+    private static async Task WriteWorkbookAsync(DataTable[] tables, Stream destination, ExcelSpreadsheetWriteSettings excelSettings,
         CancellationToken cancellationToken)
     {
         Requires.WriteableStreamArg(destination);
@@ -20,7 +20,7 @@ internal sealed partial class ExcelSpreadsheetSerializer
         if (tables.Length == 0)
             throw new ArgumentException("An Excel workbook requires at least one worksheet.", nameof(tables));
 
-        var includeHeaders = settings?.IncludeColumnHeaders ?? true;
+        var includeHeaders = excelSettings?.SpreadsheetSettings?.IncludeColumnHeaders ?? true;
         var sheetNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var sheets = new XElement(SpreadsheetNamespace + ExcelXmlNames.WorkbookElements.Sheets);
         var workbookRels = new XElement(PackageRelationshipsNamespace + ExcelXmlNames.PackageRelationshipElements.Relationships);

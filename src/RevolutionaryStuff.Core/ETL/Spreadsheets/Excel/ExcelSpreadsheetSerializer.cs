@@ -82,16 +82,30 @@ internal sealed partial class ExcelSpreadsheetSerializer : IExcelSpreadsheetSeri
 
     Task ISpreadsheetSerializer.WriteAsync(DataTable source, Stream destination, SpreadsheetWriteSettings settings,
         CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        return WriteWorkbookAsync([source], destination, settings, cancellationToken);
-    }
+        => ((IExcelSpreadsheetSerializer)this).WriteAsync(source, destination,
+            new ExcelSpreadsheetWriteSettings { SpreadsheetSettings = settings }, cancellationToken);
 
     Task ISpreadsheetSerializer.WriteAsync(DataSet source, Stream destination, SpreadsheetWriteSettings settings,
         CancellationToken cancellationToken)
+        => ((IExcelSpreadsheetSerializer)this).WriteAsync(source, destination,
+            new ExcelSpreadsheetWriteSettings { SpreadsheetSettings = settings }, cancellationToken);
+
+    #endregion
+
+    #region IExcelSpreadsheetSerializer Members
+
+    Task IExcelSpreadsheetSerializer.WriteAsync(DataTable source, Stream destination, ExcelSpreadsheetWriteSettings excelSettings,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return WriteWorkbookAsync(source.Tables.Cast<DataTable>().ToArray(), destination, settings, cancellationToken);
+        return WriteWorkbookAsync([source], destination, excelSettings, cancellationToken);
+    }
+
+    Task IExcelSpreadsheetSerializer.WriteAsync(DataSet source, Stream destination, ExcelSpreadsheetWriteSettings excelSettings,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return WriteWorkbookAsync(source.Tables.Cast<DataTable>().ToArray(), destination, excelSettings, cancellationToken);
     }
 
     #endregion
