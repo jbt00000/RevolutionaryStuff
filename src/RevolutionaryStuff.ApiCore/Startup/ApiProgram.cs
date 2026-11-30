@@ -102,10 +102,7 @@ public abstract class ApiProgram
         }
         else if (c.EnableOpenApi)
         {
-            services.AddOpenApi(options =>
-            {
-                options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_0;
-            });
+            services.AddOpenApi();
             services.Configure<OpenApiOptions>(null, OnConfigureOpenApiOptions);
         }
 
@@ -125,7 +122,7 @@ public abstract class ApiProgram
 
     protected virtual void OnConfigureOpenApiOptions(OpenApiOptions options)
     {
-        options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_1;
+        options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_0;
     }
 
     protected virtual void ConfigureBuilder(WebApplicationBuilder builder)
