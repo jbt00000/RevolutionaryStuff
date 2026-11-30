@@ -14,8 +14,6 @@ namespace RevolutionaryStuff.Core.ETL;
 
 internal sealed partial class ExcelSpreadsheetSerializer : IExcelSpreadsheetSerializer
 {
-    private const int MaxColumns = 16_384;
-    private const int MaxRows = 1_048_576;
     private static readonly XNamespace SpreadsheetNamespace = XmlNames.Namespaces.Spreadsheet;
     private static readonly XNamespace StrictSpreadsheetNamespace = XmlNames.Namespaces.StrictSpreadsheet;
     private static readonly XNamespace PackageRelationshipsNamespace = XmlNames.Namespaces.PackageRelationships;

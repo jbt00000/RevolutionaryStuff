@@ -40,7 +40,7 @@ internal sealed partial class ExcelSpreadsheetSerializer
             if (name.Length > 31 || name.IndexOfAny(['[', ']', ':', '*', '?', '/', '\\']) >= 0
                 || name[0] == '\'' || name[^1] == '\'' || name.Any(char.IsControl) || !sheetNames.Add(name))
                 throw new ArgumentException($"'{name}' is not a valid, unique Excel worksheet name.", nameof(tables));
-            if (table.Columns.Count > MaxColumns || table.Rows.Count > MaxRows - (includeHeaders ? 1 : 0))
+            if (table.Columns.Count > ExcelCellReference.MaxColumns || table.Rows.Count > ExcelCellReference.MaxRows - (includeHeaders ? 1 : 0))
                 throw new ArgumentException($"Table '{name}' exceeds Excel's worksheet size limits.", nameof(tables));
 
             var id = $"rId{i + 1}";
@@ -145,7 +145,7 @@ internal sealed partial class ExcelSpreadsheetSerializer
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         if (hasHeader)
         {
-            var range = SpreadsheetHelpers.CreateCellReference(0, 0, table.Columns.Count - 1, index - 1);
+            var range = ExcelCellReference.FormatRange(0, 0, table.Columns.Count - 1, index - 1);
             await new XElement(SpreadsheetNamespace + ExcelXmlNames.WorksheetElements.AutoFilter, new XAttribute("ref", range))
                 .WriteToAsync(writer, cancellationToken).ConfigureAwait(false);
         }
@@ -158,7 +158,7 @@ internal sealed partial class ExcelSpreadsheetSerializer
     private static XElement CreateCell(object value, int column, int row, SharedStringTable sharedStrings)
     {
         var cell = new XElement(SpreadsheetNamespace + ExcelXmlNames.WorksheetElements.Cell,
-            new XAttribute(ExcelXmlNames.CellAttributes.Reference, SpreadsheetHelpers.CreateCellReference(column, row)));
+            new XAttribute(ExcelXmlNames.CellAttributes.Reference, ExcelCellReference.Format(column, row)));
         var valueElement = SpreadsheetNamespace + ExcelXmlNames.WorksheetElements.CellValue;
         switch (value)
         {

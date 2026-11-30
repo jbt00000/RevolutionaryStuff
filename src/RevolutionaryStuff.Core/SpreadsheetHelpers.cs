@@ -272,22 +272,11 @@ public static class SpreadsheetHelpers
         writer.WriteEndElement(); //cell
     }
 
+    /// <summary>Formats an Excel A1 range from zero-based column and row indexes.</summary>
     public static string CreateCellReference(int colStart, int rowStart, int colEnd, int rowEnd)
-    {
-        return CreateCellReference(colStart, rowStart) + ":" + CreateCellReference(colEnd, rowEnd);
-    }
+        => ExcelCellReference.FormatRange(colStart, rowStart, colEnd, rowEnd);
 
+    /// <summary>Formats an Excel A1 cell reference from zero-based column and row indexes.</summary>
     public static string CreateCellReference(int colNum, int rowNum)
-    {
-        var cr = "";
-        for (; ; )
-        {
-            cr = ((char)('A' + (colNum % 26))) + cr;
-            if (colNum < 26) break;
-            colNum = (colNum / 26) - 1;
-        }
-        cr += (rowNum + 1).ToString();
-        return cr;
-    }
-
+        => ExcelCellReference.Format(colNum, rowNum);
 }

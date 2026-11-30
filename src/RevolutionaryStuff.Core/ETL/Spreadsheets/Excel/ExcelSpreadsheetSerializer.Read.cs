@@ -6,6 +6,7 @@ using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
 using RevolutionaryStuff.Core.ETL.Spreadsheets;
+using RevolutionaryStuff.Core.ETL.Spreadsheets.Excel;
 using ExcelXmlNames = RevolutionaryStuff.Core.ETL.Spreadsheets.SpreadsheetOpenXml;
 
 namespace RevolutionaryStuff.Core.ETL;
@@ -58,7 +59,7 @@ internal sealed partial class ExcelSpreadsheetSerializer
             using var subtree = reader.ReadSubtree();
             var row = (await XDocument.LoadAsync(subtree, LoadOptions.PreserveWhitespace, cancellationToken).ConfigureAwait(false)).Root;
             var nextRow = GetRowNumber(row, ns, rowNumber + 1);
-            if (nextRow <= rowNumber || nextRow > MaxRows)
+            if (nextRow <= rowNumber || nextRow > ExcelCellReference.MaxRows)
                 throw new InvalidDataException($"Invalid worksheet row number: {nextRow}.");
 
             while (++rowNumber < nextRow)
@@ -158,28 +159,9 @@ internal sealed partial class ExcelSpreadsheetSerializer
     private static int GetRowNumber(XElement row, XNamespace ns, int fallback)
     {
         if ((string)row.Attribute(ExcelXmlNames.RowAttributes.Index) is { } number)
-            return ParseRowNumber(number);
+            return ExcelCellReference.ParseRowNumber(number);
         return (string)row.Element(ns + ExcelXmlNames.WorksheetElements.Cell)?.Attribute(ExcelXmlNames.CellAttributes.Reference) is { } reference
-            ? ParseCellReference(reference).Row : fallback;
-    }
-
-    private static int ParseRowNumber(ReadOnlySpan<char> number)
-        => int.TryParse(number, NumberStyles.None, Invariant, out var value) && value > 0 && value <= MaxRows
-            ? value : throw new InvalidDataException($"Invalid worksheet row number '{number}'.");
-
-    private static (int Column, int Row) ParseCellReference(string reference)
-    {
-        var column = 0;
-        var i = 0;
-        while (i < reference.Length && reference[i] is >= 'A' and <= 'Z')
-        {
-            column = column * 26 + reference[i++] - 'A' + 1;
-            if (column > MaxColumns)
-                break;
-        }
-        if (column == 0 || column > MaxColumns)
-            throw new InvalidDataException($"Invalid cell reference '{reference}'.");
-        return (column - 1, ParseRowNumber(reference.AsSpan(i)));
+            ? ExcelCellReference.Parse(reference).RowNumber : fallback;
     }
 
     private static IList<object> ReadCells(XElement row, Workbook workbook, bool asText, int rowNumber, CancellationToken cancellationToken)
@@ -190,8 +172,8 @@ internal sealed partial class ExcelSpreadsheetSerializer
         {
             cancellationToken.ThrowIfCancellationRequested();
             var reference = (string)cell.Attribute(ExcelXmlNames.CellAttributes.Reference);
-            var (column, cellRow) = reference != null ? ParseCellReference(reference) : (values.Count, rowNumber);
-            if (column < values.Count || column >= MaxColumns || cellRow != rowNumber)
+            var (column, cellRow) = reference != null ? ExcelCellReference.Parse(reference) : (values.Count, rowNumber);
+            if (column < values.Count || column >= ExcelCellReference.MaxColumns || cellRow != rowNumber)
                 throw new InvalidDataException($"Invalid cell position '{reference}' in worksheet row {rowNumber}.");
             while (values.Count < column)
                 values.Add(null);
