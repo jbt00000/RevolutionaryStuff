@@ -89,7 +89,7 @@ public static class SpreadsheetHelpers
                 var sheetPath = Path.Combine(workDir, ExcelXmlNames.Parts.InWorkbookDirectory(target));
                 SaveSheet(sheetPath, sharedStrings, dt);
                 itemsByType.Add(WorksheetRelationshipType, new Item(target) { Name = dt.TableName });
-        }
+            }
 
             using (var output = File.Create(sharedStringsPath))
                 sharedStrings.WriteAsync(output).GetAwaiter().GetResult();

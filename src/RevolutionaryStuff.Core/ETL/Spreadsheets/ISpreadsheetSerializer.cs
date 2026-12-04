@@ -26,7 +26,7 @@ public interface ISpreadsheetSerializer
 
     async Task<DataSet> ReadWorkbookAsync(Stream source, SpreadsheetReadSettings settings = null,
         CancellationToken cancellationToken = default)
-    { 
+    {
         DataSet ds = new();
         await ReadWorkbookAsync(source, ds, settings, cancellationToken);
         return ds;

@@ -25,7 +25,7 @@ internal sealed partial class ExcelSpreadsheetSerializer
     internal sealed class SharedStringTable
     {
         private readonly List<string> Values = [];
-        private readonly Dictionary<string, int> IndexByValue = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> IndexByValue = [with(StringComparer.Ordinal)];
 
         internal int Count => Values.Count;
 

@@ -13,9 +13,9 @@ internal static class ExcelCellReference
         var reference = "";
         for (; ; )
         {
-            reference = (char)('A' + column % 26) + reference;
+            reference = (char)('A' + (column % 26)) + reference;
             if (column < 26) break;
-            column = column / 26 - 1;
+            column = (column / 26) - 1;
         }
         return reference + (row + 1).ToString(CultureInfo.InvariantCulture);
     }
@@ -33,7 +33,7 @@ internal static class ExcelCellReference
         var i = 0;
         while (i < reference.Length && reference[i] is >= 'A' and <= 'Z')
         {
-            column = column * 26 + reference[i++] - 'A' + 1;
+            column = (column * 26) + reference[i++] - 'A' + 1;
             if (column > MaxColumns)
                 break;
         }
