@@ -129,6 +129,7 @@ internal sealed partial class ExcelSpreadsheetSerializer
     {
         var map = new DataColumn[headers.Count];
         var mapped = new HashSet<DataColumn>();
+        var duplicateCounts = new Dictionary<DataColumn, int>();
         for (var i = 0; i < headers.Count; ++i)
         {
             var name = Convert.ToString(headers[i], Invariant).TrimOrNull();
@@ -141,7 +142,9 @@ internal sealed partial class ExcelSpreadsheetSerializer
             var column = table.Columns[name];
             if (column != null && (column == rowNumberColumn || mapped.Contains(column)))
             {
-                name = settings.DuplicateColumnRenamer?.Invoke(table, name)
+                duplicateCounts.TryGetValue(column, out var duplicateCount);
+                duplicateCounts[column] = ++duplicateCount;
+                name = settings.DuplicateColumnRenamer?.Invoke(new DuplicateColumnNameInfo(table, name, i, duplicateCount))
                     ?? throw new DuplicateNameException($"Duplicate mapped column '{name}'.");
                 column = table.Columns[name];
                 if (column != null && (column == rowNumberColumn || mapped.Contains(column)))

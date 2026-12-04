@@ -42,7 +42,7 @@ internal sealed partial class ExcelSpreadsheetSerializer : IExcelSpreadsheetSeri
 
     #region ISpreadsheetSerializer Members
 
-    async Task ISpreadsheetSerializer.ReadAsync(Stream source, DataTable destination, SpreadsheetTableReadSettings settings,
+    async Task ISpreadsheetSerializer.ReadSheetAsync(Stream source, DataTable destination, SpreadsheetTableReadSettings settings,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(destination);
@@ -54,7 +54,7 @@ internal sealed partial class ExcelSpreadsheetSerializer : IExcelSpreadsheetSeri
         await ReadSheetAsync(archive, workbook, workbook.SelectSheet(settings), destination, settings, cancellationToken).ConfigureAwait(false);
     }
 
-    async Task ISpreadsheetSerializer.ReadAsync(Stream source, DataSet destination, SpreadsheetReadSettings settings,
+    async Task ISpreadsheetSerializer.ReadWorkbookAsync(Stream source, DataSet destination, SpreadsheetReadSettings settings,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(destination);
@@ -66,7 +66,7 @@ internal sealed partial class ExcelSpreadsheetSerializer : IExcelSpreadsheetSeri
         var explicitSheets = settings.SheetSettings;
         var selections = explicitSheets is { Count: > 0 }
             ? explicitSheets.Select(sheetSettings => (workbook.SelectSheet(sheetSettings ?? throw new ArgumentException("Sheet settings cannot contain null entries.", nameof(settings))), sheetSettings))
-            : workbook.Sheets.Select(sheet => (sheet, settings.LoadAllSheetsDefaultSettings ?? new SpreadsheetTableReadSettings()));
+            : workbook.Sheets.Select(sheet => (sheet, settings.DefaultSheetSettings ?? new SpreadsheetTableReadSettings()));
 
         foreach (var (sheet, sheetSettings) in selections)
         {
@@ -78,12 +78,12 @@ internal sealed partial class ExcelSpreadsheetSerializer : IExcelSpreadsheetSeri
         }
     }
 
-    Task ISpreadsheetSerializer.WriteAsync(DataTable source, Stream destination, SpreadsheetWriteSettings settings,
+    Task ISpreadsheetSerializer.WriteSheetAsync(DataTable source, Stream destination, SpreadsheetWriteSettings settings,
         CancellationToken cancellationToken)
         => ((IExcelSpreadsheetSerializer)this).WriteAsync(source, destination,
             new ExcelSpreadsheetWriteSettings { SpreadsheetSettings = settings }, cancellationToken);
 
-    Task ISpreadsheetSerializer.WriteAsync(DataSet source, Stream destination, SpreadsheetWriteSettings settings,
+    Task ISpreadsheetSerializer.WriteWorkbookAsync(DataSet source, Stream destination, SpreadsheetWriteSettings settings,
         CancellationToken cancellationToken)
         => ((IExcelSpreadsheetSerializer)this).WriteAsync(source, destination,
             new ExcelSpreadsheetWriteSettings { SpreadsheetSettings = settings }, cancellationToken);

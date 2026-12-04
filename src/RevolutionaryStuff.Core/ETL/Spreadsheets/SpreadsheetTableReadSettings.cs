@@ -15,7 +15,8 @@ public class SpreadsheetTableReadSettings
     /// <summary>Uses the first remaining row as column names. A headerless read requires existing columns.</summary>
     public bool HasHeaderRow { get; set; } = true;
     public string RowNumberColumnName { get; set; }
-    public Func<DataTable, string, string> DuplicateColumnRenamer { get; set; }
+    /// <summary>Returns a replacement name when a mapped header collides with an already mapped column or the row number column.</summary>
+    public Func<DuplicateColumnNameInfo, string> DuplicateColumnRenamer { get; set; }
     public Func<string, string> ColumnMapper { get; set; }
     public Func<object, Type, object> TypeConverter { get; set; }
     /// <summary>Overrides the default filter, which skips rows with no data in mapped columns.</summary>

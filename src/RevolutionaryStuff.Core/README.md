@@ -8,6 +8,8 @@ Foundation utilities and helpers used across all RevolutionaryStuff libraries, i
 
 By default, the first row supplies column names and automatically created columns are strings. To convert values to specific types, supply a row-empty table with typed columns, or a factory that creates one for each worksheet. The importer reads cached formula values, not calculated results, and does not infer dates or retain formatting from styles. The writer emits `DateTime` values as ISO text and does not support templates. The synchronous `ToSpreadSheet` helpers use the same writer unless an explicit template stream is supplied, in which case they retain the legacy template behavior.
 
+To rename duplicate mapped headers, set `SpreadsheetTableReadSettings.DuplicateColumnRenamer` to a callback accepting `DuplicateColumnNameInfo` and returning the replacement name. The info supplies the destination table, mapped name, zero-based source column index (including skipped columns), and collision count for that destination column in the current header (starting at 1). For example, `info => info.ColumnName + (info.DuplicateCount + 1)` adds suffixes starting at 2. A missing callback, null result, or replacement that still collides causes a `DuplicateNameException`.
+
 Excel writes use a workbook-wide shared string table by default, reusing an index for text repeated across worksheets. To write inline strings instead, set `ExcelSpreadsheetWriteSettings.UseSharedStrings` to `false`.
 
 Input and output streams remain open. If an operation fails or is canceled, it may leave partially populated tables or partial output.

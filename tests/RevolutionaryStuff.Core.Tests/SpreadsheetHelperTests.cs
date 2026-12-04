@@ -37,7 +37,7 @@ public class SpreadsheetHelperTests
         using var data = CreateDataSet();
         using var expected = new MemoryStream();
         IExcelSpreadsheetSerializer serializer = new ExcelSpreadsheetSerializer();
-        await serializer.WriteAsync(data, expected);
+        await serializer.WriteWorkbookAsync(data, expected);
 
         using var output = new MemoryStream();
         data.ToSpreadSheet(output);

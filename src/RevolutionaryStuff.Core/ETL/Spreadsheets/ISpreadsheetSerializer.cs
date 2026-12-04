@@ -9,25 +9,34 @@ namespace RevolutionaryStuff.Core.ETL.Spreadsheets;
 public interface ISpreadsheetSerializer
 {
     /// <summary>Reads one sheet into a table with no rows. Existing columns determine the destination schema.</summary>
-    Task ReadAsync(Stream source, DataTable destination, SpreadsheetTableReadSettings settings = null,
+    Task ReadSheetAsync(Stream source, DataTable destination, SpreadsheetTableReadSettings settings = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Adds a table for each selected sheet. With no selection, reads all worksheets in workbook order.</summary>
-    Task ReadAsync(Stream source, DataSet destination, SpreadsheetReadSettings settings = null,
+    Task ReadWorkbookAsync(Stream source, DataSet destination, SpreadsheetReadSettings settings = null,
         CancellationToken cancellationToken = default);
 
-    Task<DataSet> ReadAsync(Stream source, SpreadsheetReadSettings settings = null,
+    async Task<DataTable> ReadSheetAsync(Stream source, SpreadsheetTableReadSettings settings = null,
+        CancellationToken cancellationToken = default)
+    {
+        DataTable dt = new();
+        await ReadSheetAsync(source, dt, settings, cancellationToken);
+        return dt;
+    }
+
+    async Task<DataSet> ReadWorkbookAsync(Stream source, SpreadsheetReadSettings settings = null,
         CancellationToken cancellationToken = default)
     { 
-        DataSet ds = new DataSet();
-        return ReadAsync(source, ds, settings, cancellationToken).ContinueWith(t => ds, cancellationToken);
+        DataSet ds = new();
+        await ReadWorkbookAsync(source, ds, settings, cancellationToken);
+        return ds;
     }
 
     /// <summary>Writes a new spreadsheet with a single sheet.</summary>
-    Task WriteAsync(DataTable source, Stream destination, SpreadsheetWriteSettings settings = null,
+    Task WriteSheetAsync(DataTable source, Stream destination, SpreadsheetWriteSettings settings = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Writes a new spreadsheet with one sheet per table.</summary>
-    Task WriteAsync(DataSet source, Stream destination, SpreadsheetWriteSettings settings = null,
+    Task WriteWorkbookAsync(DataSet source, Stream destination, SpreadsheetWriteSettings settings = null,
         CancellationToken cancellationToken = default);
 }

@@ -26,9 +26,9 @@
     <PackageIcon>package\icon.png</PackageIcon>
     <PackageLicenseFile>package\license.txt</PackageLicenseFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <FileVersion>4.213.110</FileVersion>
-    <AssemblyVersion>4.213.110</AssemblyVersion>
-    <Version>4.213.110</Version>
+    <FileVersion>4.214.110</FileVersion>
+    <AssemblyVersion>4.214.110</AssemblyVersion>
+    <Version>4.214.110</Version>
   </PropertyGroup>
   <ItemGroup>
     <None Remove="appsettings.Development.json" />

@@ -35,9 +35,9 @@ public class ExcelSpreadsheetSerializerTests
         using var source = OpenFixture("SharedStrings.xlsx");
         using var destination = new DataSet();
         destination.Tables.Add("Existing");
-        await Serializer().ReadAsync(source, destination, new SpreadsheetReadSettings
+        await Serializer().ReadWorkbookAsync(source, destination, new SpreadsheetReadSettings
         {
-            LoadAllSheetsDefaultSettings = new SpreadsheetTableReadSettings
+            DefaultSheetSettings = new SpreadsheetTableReadSettings
             {
                 SkipWhileTester = row => Equals(row[0], "synthetic title"),
                 TreatAllValuesAsText = true,
@@ -67,7 +67,7 @@ public class ExcelSpreadsheetSerializerTests
         using var source = OpenFixture("SharedStrings.xlsx");
         using var destination = new DataSet();
         var errors = new List<(Exception Error, int Row)>();
-        await Serializer().ReadAsync(source, destination, new SpreadsheetReadSettings
+        await Serializer().ReadWorkbookAsync(source, destination, new SpreadsheetReadSettings
         {
             SheetSettings = [new()
             {
@@ -101,17 +101,105 @@ public class ExcelSpreadsheetSerializerTests
     {
         using var source = OpenFixture("SharedStrings.xlsx");
         using var table = new DataTable();
-        await Serializer().ReadAsync(source, table, new SpreadsheetTableReadSettings
+        await Serializer().ReadSheetAsync(source, table, new SpreadsheetTableReadSettings
         {
             SheetNumber = 1,
             ColumnMapper = name => name == "Drop" ? null : "Value",
-            DuplicateColumnRenamer = (_, name) => name + "2",
+            DuplicateColumnRenamer = info => info.ColumnName + "2",
             ShouldAddRow = (_, fields) => !Equals(fields[1], "second"),
         });
 
         Assert.AreEqual("Notes", table.TableName);
         CollectionAssert.AreEqual(new[] { "Value", "Value2" }, table.Columns.Cast<DataColumn>().Select(column => column.ColumnName).ToArray());
         Assert.IsEmpty(table.Rows);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ReadAsyncProvidesDuplicateColumnContext(bool useExistingColumns)
+    {
+        using var original = new DataTable("Duplicates");
+        foreach (var name in new[] { "First", "Drop", "Second", "OtherFirst", "Third", "OtherSecond" })
+            original.Columns.Add(name);
+        original.Rows.Add("a", "ignored", "b", "x", "c", "y");
+        using var source = new MemoryStream();
+        await Serializer().WriteSheetAsync(original, source);
+        source.Position = 0;
+        using var table = new DataTable();
+        var expectedNames = new[] { "Value", "Value2", "Other", "Value3", "Other2" };
+        if (useExistingColumns)
+            foreach (var name in expectedNames)
+                table.Columns.Add(name);
+        var duplicates = new List<DuplicateColumnNameInfo>();
+        await Serializer().ReadSheetAsync(source, table, new SpreadsheetTableReadSettings
+        {
+            ColumnMapper = name => name == "Drop" ? null : name.StartsWith("Other", StringComparison.Ordinal) ? "Other" : "Value",
+            DuplicateColumnRenamer = info =>
+            {
+                duplicates.Add(info);
+                return info.ColumnName + (info.DuplicateCount + 1);
+            },
+        });
+
+        CollectionAssert.AreEqual(new[]
+        {
+            new DuplicateColumnNameInfo(table, "Value", 2, 1),
+            new DuplicateColumnNameInfo(table, "Value", 4, 2),
+            new DuplicateColumnNameInfo(table, "Other", 5, 1),
+        }, duplicates.ToArray());
+        CollectionAssert.AreEqual(expectedNames, table.Columns.Cast<DataColumn>().Select(column => column.ColumnName).ToArray());
+        Assert.HasCount(1, table.Rows);
+        CollectionAssert.AreEqual(new object[] { "a", "b", "x", "c", "y" }, table.Rows[0].ItemArray);
+    }
+
+    [TestMethod]
+    public async Task ReadAsyncProvidesDuplicateContextForRowNumberColumn()
+    {
+        using var source = OpenFixture("InlineStrings.xlsx");
+        using var table = new DataTable();
+        var duplicates = new List<DuplicateColumnNameInfo>();
+        await Serializer().ReadSheetAsync(source, table, new SpreadsheetTableReadSettings
+        {
+            RowNumberColumnName = "Index",
+            ColumnMapper = _ => "Index",
+            DuplicateColumnRenamer = info =>
+            {
+                duplicates.Add(info);
+                return info.ColumnName + info.DuplicateCount;
+            },
+        });
+
+        CollectionAssert.AreEqual(new[]
+        {
+            new DuplicateColumnNameInfo(table, "Index", 0, 1),
+            new DuplicateColumnNameInfo(table, "Index", 1, 2),
+            new DuplicateColumnNameInfo(table, "Index", 2, 3),
+        }, duplicates.ToArray());
+        CollectionAssert.AreEqual(new[] { "Index", "Index1", "Index2", "Index3" },
+            table.Columns.Cast<DataColumn>().Select(column => column.ColumnName).ToArray());
+        Assert.HasCount(1, table.Rows);
+        Assert.AreEqual(0, table.Rows[0]["Index"]);
+        Assert.AreEqual("  Rocket  ", table.Rows[0]["Index1"]);
+    }
+
+    [TestMethod]
+    [DataRow("missing")]
+    [DataRow("null")]
+    [DataRow("duplicate")]
+    public async Task ReadAsyncRejectsUnresolvedDuplicateColumnNames(string resolution)
+    {
+        using var source = OpenFixture("SharedStrings.xlsx");
+        using var table = new DataTable();
+        var settings = new SpreadsheetTableReadSettings
+        {
+            SheetNumber = 1,
+            ColumnMapper = _ => "Value",
+        };
+        if (resolution != "missing")
+            settings.DuplicateColumnRenamer = info => resolution == "null" ? null : info.ColumnName;
+
+        await Assert.ThrowsAsync<DuplicateNameException>(() => Serializer().ReadSheetAsync(source, table, settings));
     }
 
     [TestMethod]
@@ -123,7 +211,7 @@ public class ExcelSpreadsheetSerializerTests
         table.Columns.Add("Item");
         table.Columns.Add("Date", typeof(DateTime));
         table.Columns.Add("Active", typeof(bool));
-        await Serializer().ReadAsync(source, table);
+        await Serializer().ReadSheetAsync(source, table);
 
         Assert.AreEqual("Inline", table.TableName);
         Assert.HasCount(1, table.Rows);
@@ -151,7 +239,7 @@ public class ExcelSpreadsheetSerializerTests
         using var bytes = new MemoryStream();
         using var output = new NonSeekableStream(bytes);
         if (useSharedStrings)
-            await Serializer().WriteAsync(data, output);
+            await Serializer().WriteWorkbookAsync(data, output);
         else
             await Serializer().WriteAsync(data, output, new ExcelSpreadsheetWriteSettings { UseSharedStrings = false });
 
@@ -198,7 +286,7 @@ public class ExcelSpreadsheetSerializerTests
 
         bytes.Position = 0;
         using var result = new DataSet();
-        await Serializer().ReadAsync(bytes, result);
+        await Serializer().ReadWorkbookAsync(bytes, result);
         CollectionAssert.AreEqual(new object[] { text, "12.5", "True" }, result.Tables[0].Rows[0].ItemArray);
         Assert.AreEqual("another sheet", result.Tables[1].Rows[0][0]);
         Assert.AreEqual(text, result.Tables[1].Rows[1][0]);
@@ -226,11 +314,11 @@ public class ExcelSpreadsheetSerializerTests
         else
         {
             ISpreadsheetSerializer spreadsheetSerializer = serializer;
-            await (writeDataSet ? spreadsheetSerializer.WriteAsync(data, stream, settings) : spreadsheetSerializer.WriteAsync(table, stream, settings));
+            await (writeDataSet ? spreadsheetSerializer.WriteWorkbookAsync(data, stream, settings) : spreadsheetSerializer.WriteSheetAsync(table, stream, settings));
         }
         stream.Position = 0;
         using var result = table.Clone();
-        await serializer.ReadAsync(stream, result, new SpreadsheetTableReadSettings
+        await serializer.ReadSheetAsync(stream, result, new SpreadsheetTableReadSettings
         {
             HasHeaderRow = false,
             TypeConverter = (value, _) => int.Parse((string)value) + 1,
@@ -247,9 +335,9 @@ public class ExcelSpreadsheetSerializerTests
         using var output = new MemoryStream();
         using var table = new DataTable();
         using var cancellation = new CancellationTokenSource();
-        await Assert.ThrowsAsync<OperationCanceledException>(() => Serializer().ReadAsync(input, table,
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Serializer().ReadSheetAsync(input, table,
             new SpreadsheetTableReadSettings { SkipWhileTester = _ => { cancellation.Cancel(); return true; } }, cancellation.Token));
-        await Assert.ThrowsAsync<OperationCanceledException>(() => Serializer().WriteAsync(table, output, cancellationToken: cancellation.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Serializer().WriteSheetAsync(table, output, cancellationToken: cancellation.Token));
         await Assert.ThrowsAsync<OperationCanceledException>(() => Serializer().WriteAsync(table, output,
             new ExcelSpreadsheetWriteSettings(), cancellation.Token));
         Assert.IsTrue(input.CanRead);

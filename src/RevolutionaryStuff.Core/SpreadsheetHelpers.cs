@@ -22,7 +22,7 @@ public static class SpreadsheetHelpers
             if (templateSpreadsheetStream == null)
             {
                 // Run the async writer outside the caller's synchronization context before blocking.
-                Task.Run(() => ExcelSerializer.WriteAsync(source, outputStream)).GetAwaiter().GetResult();
+                Task.Run(() => ExcelSerializer.WriteWorkbookAsync(source, outputStream)).GetAwaiter().GetResult();
                 return;
             }
 
