@@ -26,8 +26,13 @@ internal class ConfiguredTenantIdEnumerator(IServiceProvider serviceProvider, IO
 
     async Task ITenantIdEnumerator.ForEachScopedTenantAsync(Func<ITenantIdEnumerator.ExecuteArgs, Task> actAsync)
     {
-        ArgumentNullException.ThrowIfNull(actAsync);
         var tenantIds = await GetTenantIdsAsync();
+        await ((ITenantIdEnumerator)this).ForEachScopedTenantAsync(actAsync, tenantIds);
+    }
+
+    async Task ITenantIdEnumerator.ForEachScopedTenantAsync(Func<ITenantIdEnumerator.ExecuteArgs, Task> actAsync, IEnumerable<string> tenantIds)
+    {
+        ArgumentNullException.ThrowIfNull(actAsync);
         foreach (var tenantId in tenantIds)
         {
             using var loggerScope = Logger.BeginScope("TenantId: {TenantId}", tenantId);

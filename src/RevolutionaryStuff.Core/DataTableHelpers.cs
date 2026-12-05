@@ -94,6 +94,18 @@ public static class DataTableHelpers
             var o = source[columnName];
             return o == DBNull.Value ? null : o is string sv ? sv : converter != null ? converter(o) : o.ToString();
         }
+        public DateTime? GetDateTime(string columnName, Func<object, DateTime> converter = null)
+        {
+            var o = source[columnName];
+            try
+            {
+                return o == DBNull.Value ? null : o is DateTime dt ? dt : converter != null ? converter(o) : Convert.ToDateTime(o);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
         public string ToCsv()
                 => CSV.FormatLine(source.ItemArray, true);
     }

@@ -16,21 +16,23 @@ public sealed class ScheduledRunnerHost<TRunner>(
     : BackgroundService
     where TRunner : class, IRunner
 {
-    private ScheduledRunnerHostConfig Config
+    private ScheduledRunnerHostConfig GetConfig()
         => configOptions.Get(ScheduledRunnerServiceCollectionExtensions.GetOptionsName<TRunner>());
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         for (long runNumber = 0; !stoppingToken.IsCancellationRequested; runNumber++)
         {
+            var config = GetConfig();
+
             var schedule = CrontabSchedule.Parse(
-                Config.Schedule,
+                config.Schedule,
                 new CrontabSchedule.ParseOptions { IncludingSeconds = false });
             var now = DateTime.UtcNow;
             var next = schedule.GetNextOccurrence(now);
             var delay = next - now;
 
-            if (runNumber == 0 && Config.RunOnStartup)
+            if (runNumber == 0 && config.RunOnStartup)
             {
                 delay = TimeSpan.Zero;
             }
@@ -53,7 +55,17 @@ public sealed class ScheduledRunnerHost<TRunner>(
 
             try
             {
-                await RunAsync(stoppingToken);
+                if (config.Enabled)
+                {
+                    await RunAsync(stoppingToken);
+                }
+                else
+                {
+                    logger.LogInformation(
+                        "Scheduled runner {RunnerType} is disabled and will not perform run {RunNumber}",
+                        typeof(TRunner).Name,
+                        runNumber);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -68,13 +80,23 @@ public sealed class ScheduledRunnerHost<TRunner>(
 
     private Task RunAsync(CancellationToken cancellationToken)
     {
-        if (Config.AllTenants)
+        var config = GetConfig();
+
+        if (config.AllTenants)
         {
             return tenantIdEnumerator.ForEachScopedTenantAsync(async args =>
             {
                 var runner = args.ServiceProvider.GetRequiredService<TRunner>();
                 await runner.RunAsync(cancellationToken);
             });
+        }
+        else if (config.TenantIds.NullSafeAny())
+        { 
+            return tenantIdEnumerator.ForEachScopedTenantAsync(async args =>
+            {
+                var runner = args.ServiceProvider.GetRequiredService<TRunner>();
+                await runner.RunAsync(cancellationToken);
+            }, config.TenantIds);
         }
 
         return RunInScopeAsync(cancellationToken);
