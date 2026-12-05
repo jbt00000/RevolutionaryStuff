@@ -91,7 +91,7 @@ public sealed class ScheduledRunnerHost<TRunner>(
             });
         }
         else if (config.TenantIds.NullSafeAny())
-        { 
+        {
             return tenantIdEnumerator.ForEachScopedTenantAsync(async args =>
             {
                 var runner = args.ServiceProvider.GetRequiredService<TRunner>();
