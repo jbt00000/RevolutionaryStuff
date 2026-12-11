@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
 
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
@@ -26,9 +26,9 @@
         <PackageIcon>package\icon.png</PackageIcon>
         <PackageLicenseFile>package\license.txt</PackageLicenseFile>
         <Copyright>Copyright © 2023</Copyright>
-        <FileVersion>4.216.110</FileVersion>
-        <AssemblyVersion>4.216.110</AssemblyVersion>
-        <Version>4.216.110</Version>
+        <FileVersion>4.217.110</FileVersion>
+        <AssemblyVersion>4.217.110</AssemblyVersion>
+        <Version>4.217.110</Version>
     </PropertyGroup>
 
     <ItemGroup>

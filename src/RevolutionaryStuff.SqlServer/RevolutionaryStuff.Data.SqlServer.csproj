@@ -23,9 +23,9 @@
     <PackageIcon>package\icon.png</PackageIcon>
     <PackageLicenseFile>package\license.txt</PackageLicenseFile>
     <Copyright>Copyright © 2024</Copyright>
-    <FileVersion>4.216.110</FileVersion>
-    <AssemblyVersion>4.216.110</AssemblyVersion>
-    <Version>4.216.110</Version>
+    <FileVersion>4.217.110</FileVersion>
+    <AssemblyVersion>4.217.110</AssemblyVersion>
+    <Version>4.217.110</Version>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\..\package\icon.png" Pack="true" PackagePath="\package" />

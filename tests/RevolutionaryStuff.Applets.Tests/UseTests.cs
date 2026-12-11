@@ -1,9 +1,10 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using RevolutionaryStuff.Applets.Services.TextTemplateRenderers;
+using RevolutionaryStuff.Core;
 using RevolutionaryStuff.Core.ApplicationParts.TextTemplates;
 
 #nullable enable

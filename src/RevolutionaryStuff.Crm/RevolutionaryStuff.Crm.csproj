@@ -19,9 +19,9 @@
     <PackageLicenseFile>package\license.txt</PackageLicenseFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Copyright>Copyright © 2024</Copyright>
-    <FileVersion>4.216.110</FileVersion>
-    <AssemblyVersion>4.216.110</AssemblyVersion>
-    <Version>4.216.110</Version>
+    <FileVersion>4.217.110</FileVersion>
+    <AssemblyVersion>4.217.110</AssemblyVersion>
+    <Version>4.217.110</Version>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="appsettings.Development.json">

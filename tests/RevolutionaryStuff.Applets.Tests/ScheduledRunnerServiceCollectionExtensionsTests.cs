@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -88,6 +88,9 @@ public class ScheduledRunnerServiceCollectionExtensionsTests
             => Task.FromResult<IList<string>>([]);
 
         public Task ForEachScopedTenantAsync(Func<ITenantIdEnumerator.ExecuteArgs, Task> executeAsync)
+            => Task.CompletedTask;
+
+        Task ITenantIdEnumerator.ForEachScopedTenantAsync(Func<ITenantIdEnumerator.ExecuteArgs, Task> executeAsync, IEnumerable<string> tenantIds)
             => Task.CompletedTask;
     }
 }

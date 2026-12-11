@@ -1,0 +1,101 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SOLUTION: RevolutionaryStuff.slnx
+  CONFIGURATION: Release
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macOS
+            runner: xcode-27
+            maui-workload: maui
+            maui-windows-only: 'false'
+          - platform: Windows
+            runner: windows-2025-vs2026
+            maui-workload: maui-windows
+            maui-windows-only: 'true'
+    env:
+      MauiWindowsOnly: ${{ matrix.maui-windows-only }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.101'
+
+      - name: Select Xcode 27.2
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_27.2.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Install .NET MAUI workload
+        env:
+          MAUI_WORKLOAD: ${{ matrix.maui-workload }}
+        run: dotnet workload install $env:MAUI_WORKLOAD --version 11.0.101.1
+
+      - name: Restore NuGet dependencies
+        run: dotnet restore $env:SOLUTION "-p:Configuration=$env:CONFIGURATION"
+
+      - name: Create appsettings.builder.json in each solution project
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $commitHash = git rev-parse HEAD
+          $builderConfig = @{
+            BuilderConfig = [ordered]@{
+              builtBy = 'GitHub Actions'
+              commitHash = $commitHash
+              builtAt = [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
+              tags = @(git tag --contains $commitHash)
+              pipelineName = $env:GITHUB_WORKFLOW
+              triggerName = $env:GITHUB_EVENT_NAME
+            }
+          } | ConvertTo-Json -Depth 3
+
+          [xml] $solution = Get-Content -LiteralPath $env:SOLUTION -Raw
+          $projectDirectories = $solution.SelectNodes('/Solution//Project[@Path]') |
+            ForEach-Object { Split-Path -LiteralPath $_.GetAttribute('Path') } |
+            Sort-Object -Unique
+          if (-not $projectDirectories) {
+            throw "No project directories found in $env:SOLUTION"
+          }
+          foreach ($directory in $projectDirectories) {
+            $destination = Join-Path $directory 'appsettings.builder.json'
+            Set-Content -LiteralPath $destination -Value $builderConfig -Encoding utf8NoBOM
+          }
+
+      - name: List workspace files before build
+        run: |
+          $workspace = (Get-Location).ProviderPath
+          Get-ChildItem -LiteralPath . -Force | Where-Object Name -ne '.git' |
+            ForEach-Object {
+              if ($_.PSIsContainer) {
+                Get-ChildItem -LiteralPath $_.FullName -Recurse -Force -File
+              } else {
+                $_
+              }
+            } | ForEach-Object { [IO.Path]::GetRelativePath($workspace, $_.FullName) }
+
+      - name: Build solution
+        run: dotnet build $env:SOLUTION --configuration $env:CONFIGURATION --no-restore
