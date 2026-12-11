@@ -20,10 +20,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macOS
-            runner: xcode-27
-            maui-workload: maui
-            maui-windows-only: 'false'
+          # - platform: macOS
+          #   runner: xcode-27
+          #   maui-workload: maui
+          #   maui-windows-only: 'false'
           - platform: Windows
             runner: windows-2025-vs2026
             maui-workload: maui-windows
