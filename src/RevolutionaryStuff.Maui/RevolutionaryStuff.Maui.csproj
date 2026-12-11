@@ -30,9 +30,9 @@
         <PackageIcon>package\icon.png</PackageIcon>
         <PackageLicenseFile>package\license.txt</PackageLicenseFile>
         <Copyright>Copyright © 2023</Copyright>
-        <FileVersion>4.215.110</FileVersion>
-        <AssemblyVersion>4.215.110</AssemblyVersion>
-        <Version>4.215.110</Version>
+        <FileVersion>4.216.110</FileVersion>
+        <AssemblyVersion>4.216.110</AssemblyVersion>
+        <Version>4.216.110</Version>
         <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">16.4</SupportedOSPlatformVersion>
         <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">17.0</SupportedOSPlatformVersion>
         <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
@@ -65,9 +65,9 @@
         <None Include="..\..\package\license.txt" Pack="true" PackagePath="\package" />
     </ItemGroup>
     <ItemGroup>
-        <PackageReference Include="Microsoft.Maui.Controls" Version="11.0.10" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="11.0.10" ExcludeAssets="build;buildTransitive" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="11.0.0" />
+        <PackageReference Include="Microsoft.Maui.Controls" Version="11.0.20" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="11.0.20" ExcludeAssets="build;buildTransitive" />
+        <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="11.0.1" />
     </ItemGroup>
     <ItemGroup>
       <ProjectReference Include="..\RevolutionaryStuff.Core\RevolutionaryStuff.Core.csproj" />
