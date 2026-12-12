@@ -18,9 +18,9 @@
     <PackageLicenseFile>package\license.txt</PackageLicenseFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Copyright>Copyright © 2024</Copyright>
-    <FileVersion>4.217.110</FileVersion>
-    <AssemblyVersion>4.217.110</AssemblyVersion>
-    <Version>4.217.110</Version>
+    <FileVersion>4.218.110</FileVersion>
+    <AssemblyVersion>4.218.110</AssemblyVersion>
+    <Version>4.218.110</Version>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\..\package\icon.png" Pack="true" PackagePath="\package" />

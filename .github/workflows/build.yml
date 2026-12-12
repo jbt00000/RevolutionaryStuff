@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish-to-nuget:
+        description: Publish to NuGet.org after a successful build
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -98,4 +103,78 @@ jobs:
             } | ForEach-Object { [IO.Path]::GetRelativePath($workspace, $_.FullName) }
 
       - name: Build solution
-        run: dotnet build $env:SOLUTION --configuration $env:CONFIGURATION --no-restore
+        run: >-
+          dotnet build $env:SOLUTION --configuration $env:CONFIGURATION --no-restore
+          "-p:PackageOutputPath=$env:RUNNER_TEMP/nuget-build"
+
+      - name: Stage NuGet packages
+        id: stage-packages
+        if: >-
+          github.event_name == 'workflow_dispatch' && inputs.publish-to-nuget &&
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+          matrix.platform == 'Windows'
+        run: |
+          # This build only contains the Windows MAUI target, so do not ship it as the full MAUI package.
+          $packages = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'nuget-build') -File |
+            Where-Object { $_.Name -match '^RevolutionaryStuff\..+\.(nupkg|snupkg)$' -and $_.Name -notlike 'RevolutionaryStuff.Maui.*' }
+          if (-not ($packages | Where-Object Extension -eq '.nupkg')) {
+            throw 'No publishable NuGet packages were produced by the build.'
+          }
+          $stagingDirectory = Join-Path $env:RUNNER_TEMP 'nuget-publish'
+          New-Item -ItemType Directory -Path $stagingDirectory | Out-Null
+          foreach ($package in $packages) {
+            Copy-Item -LiteralPath $package.FullName -Destination $stagingDirectory
+          }
+
+      - name: Upload NuGet release artifacts
+        if: steps.stage-packages.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nuget-packages
+          path: ${{ runner.temp }}/nuget-publish/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to NuGet.org
+    needs: build
+    if: >-
+      github.repository == 'jbt00000/RevolutionaryStuff' &&
+      github.event_name == 'workflow_dispatch' && inputs.publish-to-nuget &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    concurrency:
+      group: nuget-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: nuget-packages
+          path: packages
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.101'
+
+      - name: Sign in to NuGet.org
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: jbt00000
+
+      - name: Push NuGet packages
+        shell: bash
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          shopt -s nullglob
+          packages=(packages/*.nupkg)
+          if (( ${#packages[@]} == 0 )); then
+            echo 'No NuGet packages were downloaded.' >&2
+            exit 1
+          fi
+          for package in "${packages[@]}"; do
+            dotnet nuget push "$package" --api-key "$NUGET_API_KEY" \
+              --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done

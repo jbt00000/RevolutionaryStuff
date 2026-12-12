@@ -10,4 +10,6 @@ That said... a couple of projects I've been part of for at least 2 different com
 
 ## GitHub Actions build
 
-The [Build workflow](.github/workflows/build.yml) restores and builds the Release solution on Windows and macOS. The Windows job builds the Windows MAUI target; the macOS job builds Android, iOS, and Mac Catalyst. After restore, each job writes `appsettings.builder.json` to every solution project directory and logs the workspace file list before building. The workflow does not publish to NuGet.
+The [Build workflow](.github/workflows/build.yml) currently restores and builds the Release solution on Windows. After restore, it writes `appsettings.builder.json` to every solution project directory and logs the workspace file list before building.
+
+To release the packages, go to **Actions > Build > Run workflow**, select the default branch, and enable **Publish to NuGet.org after a successful build**. The publish job uses the NuGet.org Trusted Publishing policy for `build.yml` to push the packages from that run. Pushes and pull requests do not publish. The Windows-only MAUI package is excluded so it cannot replace the published multi-platform MAUI package.
