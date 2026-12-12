@@ -113,8 +113,13 @@ jobs:
           matrix.platform == 'Windows'
         run: |
           # This build only contains the Windows MAUI target, so do not ship it as the full MAUI package.
+          # The trusted publisher does not own the legacy SQL Server package ID.
           $packages = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'nuget-build') -File |
-            Where-Object { $_.Name -match '^RevolutionaryStuff\..+\.(nupkg|snupkg)$' -and $_.Name -notlike 'RevolutionaryStuff.Maui.*' }
+            Where-Object {
+              $_.Name -match '^RevolutionaryStuff\..+\.(nupkg|snupkg)$' -and
+              $_.Name -notlike 'RevolutionaryStuff.Maui.*' -and
+              $_.Name -notlike 'RevolutionaryStuff.SqlServer.*'
+            }
           if (-not ($packages | Where-Object Extension -eq '.nupkg')) {
             throw 'No publishable NuGet packages were produced by the build.'
           }
