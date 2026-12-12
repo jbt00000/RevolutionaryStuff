@@ -1,14 +1,12 @@
 name: Build
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
     inputs:
       publish-to-nuget:
         description: Publish to NuGet.org after a successful build
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
