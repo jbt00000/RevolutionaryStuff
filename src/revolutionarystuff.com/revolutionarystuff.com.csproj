@@ -2,9 +2,9 @@
     <PropertyGroup>
         <LangVersion>Preview</LangVersion>
         <TargetFramework>net11.0</TargetFramework>
-        <FileVersion>4.219.110</FileVersion>
-        <AssemblyVersion>4.219.110</AssemblyVersion>
-        <Version>4.219.110</Version>
+        <FileVersion>4.220.110</FileVersion>
+        <AssemblyVersion>4.220.110</AssemblyVersion>
+        <Version>4.220.110</Version>
         <Nullable>disable</Nullable>
         <RootNamespace>RevolutionaryStuff.RevolutionaryStuffWebsite</RootNamespace>
         <ImplicitUsings>enable</ImplicitUsings>
