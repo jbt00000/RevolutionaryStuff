@@ -202,15 +202,15 @@ public abstract partial class JsonEntity : JsonSerializable, IPreSave, IValidate
         }
     }
 
-    public void PreSave(IJsonEntityContainer container)
+    public void PreSave(IJsonEntityPreSaveContext context)
     {
-        ArgumentNullException.ThrowIfNull(container);
-        OnPreSave(container);
+        ArgumentNullException.ThrowIfNull(context);
+        OnPreSave(context);
     }
 
-    protected virtual void OnPreSave(IJsonEntityContainer container)
+    protected virtual void OnPreSave(IJsonEntityPreSaveContext context)
     {
-        if (container is ITenantIdProvider containerTenantIdProvider && this is ITenantIdHolder myTenantIdHolder)
+        if (context.Container is ITenantIdProvider containerTenantIdProvider && this is ITenantIdHolder myTenantIdHolder)
         {
             var containerTenantId = containerTenantIdProvider.GetTenantId();
             CrossTenantException.ThrowIfCrossTenant(containerTenantId, myTenantIdHolder.TenantId);

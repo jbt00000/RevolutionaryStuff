@@ -40,5 +40,5 @@ public abstract class DefaultCosmosJsonEntityServer : CosmosJsonEntityServer
     }
 
     protected override IJsonEntityContainer CreateJsonEntityContainer(Container container)
-        => new CosmosJsonEntityContainer(container, ConfigOptions, ServiceProvider.GetRequiredService<ILogger<CosmosJsonEntityContainer>>());
+        => new CosmosJsonEntityContainer(this, container, ConfigOptions, ServiceProvider.GetRequiredService<ILogger<CosmosJsonEntityContainer>>());
 }

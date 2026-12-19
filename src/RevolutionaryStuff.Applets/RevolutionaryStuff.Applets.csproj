@@ -18,9 +18,9 @@
     <PackageLicenseFile>package\license.txt</PackageLicenseFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Copyright>Copyright © 2024</Copyright>
-    <FileVersion>4.220.110</FileVersion>
-    <AssemblyVersion>4.220.110</AssemblyVersion>
-    <Version>4.220.110</Version>
+    <FileVersion>4.221.110</FileVersion>
+    <AssemblyVersion>4.221.110</AssemblyVersion>
+    <Version>4.221.110</Version>
     <AzureCosmosDisableNewtonsoftJsonCheck>true</AzureCosmosDisableNewtonsoftJsonCheck>
   </PropertyGroup>
   <ItemGroup>
@@ -42,7 +42,7 @@
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" Version="11.0.1" />
     <PackageReference Include="NCrontab" Version="3.4.0" />
-    <PackageReference Include="Scriban" Version="7.6.1" />
+    <PackageReference Include="Scriban" Version="7.6.2" />
     <PackageReference Include="Stubble.Core" Version="1.10.8" />
   </ItemGroup>
   <ItemGroup>

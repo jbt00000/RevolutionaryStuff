@@ -20,6 +20,8 @@ public class CosmosJsonEntityContainer : LoggingDisposableBase, ICosmosJsonEntit
     private readonly ICosmosJsonEntityContainer I;
     protected readonly Container Container;
     private readonly IOptions<CosmosJsonEntityServerConfig> ServerConfigOptions;
+    IJsonEntityServer IJsonEntityContainer.Server => Server;
+    private readonly ICosmosJsonEntityServer Server;
 
     public override string ToString()
         => $"{ContainerId}; {base.ToString()}";
@@ -33,12 +35,14 @@ public class CosmosJsonEntityContainer : LoggingDisposableBase, ICosmosJsonEntit
     protected CosmosJsonEntityServerConfig.ContainerConfig ContainerConfig
         => ServerConfigOptions.Value.ContainerConfigByContainerKey.GetValueOrDefault(ContainerId);
 
-    public CosmosJsonEntityContainer(Container container, IOptions<CosmosJsonEntityServerConfig> serverConfigOptions, ILogger logger)
+    public CosmosJsonEntityContainer(CosmosJsonEntityServer server, Container container, IOptions<CosmosJsonEntityServerConfig> serverConfigOptions, ILogger logger)
         : base(logger)
     {
+        ArgumentNullException.ThrowIfNull(server);
         ArgumentNullException.ThrowIfNull(container);
 
         I = this;
+        Server = server;
         Container = container;
         ServerConfigOptions = serverConfigOptions;
     }
@@ -67,7 +71,7 @@ public class CosmosJsonEntityContainer : LoggingDisposableBase, ICosmosJsonEntit
         {
             EnsureCorrectContainer<TItem>();
             (item as IPreSave)?.PreSave();
-            (item as JsonEntity)?.PreSave(this);
+            (item as JsonEntity)?.PreSave(new MyPreSaveContext(this));
             (item as IValidate)?.Validate();
             ArgumentNullException.ThrowIfNull(item.PartitionKey);
         }
@@ -77,6 +81,15 @@ public class CosmosJsonEntityContainer : LoggingDisposableBase, ICosmosJsonEntit
             throw;
         }
         return item;
+    }
+
+    private class MyPreSaveContext : IJsonEntityPreSaveContext
+    {
+        public MyPreSaveContext(IJsonEntityContainer container)
+        {
+            Container = container;
+        }
+        public IJsonEntityContainer Container { get; }
     }
 
     private Task<TEntity> ReloadItemAsync<TEntity>(TEntity item, CancellationToken cancellationToken = default)

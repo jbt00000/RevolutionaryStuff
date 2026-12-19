@@ -6,6 +6,7 @@ namespace RevolutionaryStuff.Data.JsonStore.Store;
 
 public interface IJsonEntityContainer
 {
+    IJsonEntityServer Server { get; }
     /// <summary>
     /// Return the ID or Name of this container
     /// </summary>
