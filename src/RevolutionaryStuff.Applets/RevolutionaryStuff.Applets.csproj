@@ -42,7 +42,7 @@
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" Version="11.0.1" />
     <PackageReference Include="NCrontab" Version="3.4.0" />
-    <PackageReference Include="Scriban" Version="7.6.2" />
+    <PackageReference Include="Scriban" Version="7.7.0" />
     <PackageReference Include="Stubble.Core" Version="1.10.8" />
   </ItemGroup>
   <ItemGroup>
