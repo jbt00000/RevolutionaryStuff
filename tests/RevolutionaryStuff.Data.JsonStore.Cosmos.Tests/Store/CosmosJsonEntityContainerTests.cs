@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using RevolutionaryStuff.Azure.Services.Authentication;
 using RevolutionaryStuff.Core;
 using RevolutionaryStuff.Core.Caching;
 using RevolutionaryStuff.Data.JsonStore.Cosmos.Repos;
@@ -41,9 +42,9 @@ public class CosmosJsonEntityContainerTests
             }
         }
 
-        protected override void OnPreSave(IJsonEntityContainer container)
+        protected override void OnPreSave(IJsonEntityPreSaveContext context)
         {
-            base.OnPreSave(container);
+            base.OnPreSave(context);
             PreparationSteps.Add("container-pre-save");
         }
 
@@ -55,10 +56,19 @@ public class CosmosJsonEntityContainerTests
     }
 
     private sealed class TestContainer(Container container)
-        : CosmosJsonEntityContainer(container, Options.Create(new CosmosJsonEntityServerConfig()), NullLogger.Instance)
+        : CosmosJsonEntityContainer(CreateServer(), container, Options.Create(new CosmosJsonEntityServerConfig()), NullLogger.Instance)
     {
         protected override PartitionKey CreatePartitionKey(string partitionKey)
             => new("custom-" + partitionKey);
+    }
+
+    private static CosmosJsonEntityServer CreateServer()
+    {
+        var args = new CosmosJsonEntityServerConstructorArgs(
+            Mock.Of<IAzureTokenCredentialProvider>(),
+            Mock.Of<IServiceProvider>(),
+            Options.Create(new CosmosJsonEntityServerConfig()));
+        return new Mock<CosmosJsonEntityServer>(args, NullLogger.Instance).Object;
     }
 
     private static Mock<Container> CreateContainerMock(string containerId = ContainerId)

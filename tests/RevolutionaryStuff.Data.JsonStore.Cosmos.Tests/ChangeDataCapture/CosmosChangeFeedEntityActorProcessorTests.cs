@@ -66,8 +66,15 @@ public class CosmosChangeFeedEntityActorProcessorTests
         string IInboundMessage.BodyAsString => DocumentEl.ToString();
         Stream IInboundMessage.BodyAsStream => StreamHelpers.Create(DocumentEl.ToString());
         string IInboundMessage.Subject => "testDb.testContainer";
-        TVal IInboundMessage.GetPropertyVal<TVal>(string key, TVal missing) => missing;
-        TVal IInboundMessage.GetConvertedPropertyVal<TVal>(string key, TVal missing, bool throwOnConversionIssue) => missing;
+        TVal IInboundMessage.GetPropertyVal<TVal>(string key, TVal missing)
+            => key switch
+            {
+                JsonEntity.JsonEntityPropertyNames.Id => DocumentIdVal is TVal id ? id : missing,
+                JsonEntity.JsonEntityPropertyNames.DataType => DataTypeVal is TVal dataType ? dataType : missing,
+                _ => missing,
+            };
+        TVal IInboundMessage.GetConvertedPropertyVal<TVal>(string key, TVal missing, bool throwOnConversionIssue)
+            => ((IInboundMessage)this).GetPropertyVal(key, missing);
     }
 
     private static CosmosChangeDataCaptureJsonEntityEventProcessor CreateProcessor(IServiceProvider serviceProvider)
